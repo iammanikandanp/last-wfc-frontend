@@ -37,8 +37,9 @@ import { getMemberWhatsAppMessage, getPaymentPendingWhatsAppMessage, getCafeteri
 
 const getMemberStatus = (endDate, member = null) => {
   if (member?.isOnHold || member?.status === "hold") return "hold";
-  if (!endDate) return "expired";
+  if (!endDate) return "new";
   const diff = Math.ceil((new Date(endDate) - new Date()) / 86400000);
+  if (Number.isNaN(diff)) return "new";
   if (diff < 0) return "expired";
   if (diff <= 7) return "expiring";
   return "active";
@@ -172,6 +173,11 @@ const MemberModal = ({ title, members, color, onClose }) => {
                         : diff === 0
                           ? "Today"
                           : `${diff}d`}
+                    </span>
+                  )}
+                  {diff === null && !m.isOnHold && m.status !== "hold" && m.pendingAmount === undefined && m.balanceAmount === undefined && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">
+                      New
                     </span>
                   )}
                 </div>
@@ -747,7 +753,7 @@ const MemberDashboard = ({ user }) => {
     : null;
   const memStatus =
     daysLeft === null
-      ? "unknown"
+      ? "new"
       : daysLeft < 0
         ? "expired"
         : daysLeft <= 7
@@ -812,10 +818,15 @@ const MemberDashboard = ({ user }) => {
       dot: "bg-red-500",
       label: "Expired",
     },
+    new: {
+      cls: "bg-sky-100 text-sky-700",
+      dot: "bg-sky-500",
+      label: "New",
+    },
     unknown: {
-      cls: "bg-slate-100 text-slate-500",
-      dot: "bg-slate-400",
-      label: "Unknown",
+      cls: "bg-sky-100 text-sky-700",
+      dot: "bg-sky-500",
+      label: "New",
     },
   }[memStatus];
 
@@ -1836,7 +1847,7 @@ const AdminDashboard = () => {
 
   const autoReminders = [];
   const crit = members.filter((m) => {
-    if (m.isOnHold || m.status === 'hold') return false;
+    if (m.isOnHold || m.status === 'hold' || !m.endDate) return false;
     const d = Math.ceil((new Date(m.endDate) - new Date()) / 86400000);
     return d >= 0 && d <= 3;
   });

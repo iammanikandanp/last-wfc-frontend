@@ -141,7 +141,7 @@ const getStatus = (endDate, member = null) => {
       dot: 'bg-blue-500'
     };
   }
-  if (!endDate) return { key:'unknown', label:'Unknown', color:'bg-slate-100 text-slate-500', dot:'bg-slate-400' };
+  if (!endDate) return { key:'new', label:'New', color:'bg-sky-100 text-sky-700', dot:'bg-sky-500' };
   const diff = Math.ceil((new Date(endDate) - new Date()) / 86400000);
   if (diff < 0)  return { key:'expired', label:'Expired',      color:'bg-red-100 text-red-700',     dot:'bg-red-500' };
   if (diff <= 7) return { key:'expiring', label:`${diff}d left`, color:'bg-amber-100 text-amber-700', dot:'bg-amber-500' };
@@ -1749,7 +1749,7 @@ const MemberProfile = () => {
                       ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                       : 'bg-amber-600 text-white hover:bg-amber-700'
                   }`}
-                  title={status.key === 'expired' ? 'Cannot hold expired membership' : 'Put current package on hold'}
+                  title={!member.endDate ? 'Membership starts after first payment' : status.key === 'expired' ? 'Cannot hold expired membership' : 'Put current package on hold'}
                 >
                   <Pause size={13} className="fill-current" /> Hold Member
                 </button>
@@ -1914,7 +1914,7 @@ const MemberProfile = () => {
                       </button>
                     )}
                   </div>
-                  <p className="font-black text-slate-800 text-lg leading-tight">{member.packages || 'None'}</p>
+                  <p className="font-black text-slate-800 text-lg leading-tight">{member.packages || '—'}</p>
                   {member.duration && (
                     <p className="text-xs text-slate-500 font-medium mt-0.5">Duration: {member.duration}</p>
                   )}
@@ -2883,7 +2883,7 @@ const MeasurementDetailsModal = ({ record, onClose }) => {
 //  Hold Confirmation Modal
 // ══════════════════════════════════════════════════════════════════════════════
 const HoldConfirmModal = ({ member, reason, setReason, onConfirm, onClose, loading }) => {
-  const remaining = Math.max(0, Math.ceil((new Date(member?.endDate) - new Date()) / 86400000));
+  const remaining = member?.endDate ? Math.max(0, Math.ceil((new Date(member.endDate) - new Date()) / 86400000)) : 0;
   const autoResumeDate = new Date();
   autoResumeDate.setDate(autoResumeDate.getDate() + 30);
 
@@ -2910,7 +2910,7 @@ const HoldConfirmModal = ({ member, reason, setReason, onConfirm, onClose, loadi
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div>
                 <span className="text-amber-700">Package:</span>
-                <p className="font-bold text-slate-800">{member?.packages || 'Standard'}</p>
+                <p className="font-bold text-slate-800">{member?.packages || '—'}</p>
               </div>
               <div>
                 <span className="text-amber-700">Frozen Days Remaining:</span>

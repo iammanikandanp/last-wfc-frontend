@@ -2,7 +2,9 @@ import React, { useState, useEffect } from "react";
 import CustomBaseUrl from "../hooks/CustomBaseUrl";
 import toast, { Toaster } from "react-hot-toast";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Upload, X, ArrowLeft, Check } from "lucide-react";
+import { Upload, X, ArrowLeft, Check, User, CreditCard } from "lucide-react";
+import AddPayment from "../pages/AddPayment";
+import { toLocalDateStr } from "../utils/dateUtils";
 
 // ── Reusable components ───────────────────────────────────────────────────────
 const Input = ({ label, required = false, isTextArea, ...props }) => (
@@ -74,9 +76,9 @@ const defaultForm = () => ({
   bodyFat:"", neck:"", bmi:"", fitnessCategory:"",
   goal:"", goalOther:"",
   profession:"", address:"", city:"", state:"", pincode:"",
-  packages:"Basic", duration:"1", services:"No",
-  startDate: new Date().toISOString().split("T")[0],
-  endDate:   new Date(Date.now()+30*24*60*60*1000).toISOString().split("T")[0],
+  packages:"", duration:"", services:"No",
+  startDate: "",
+  endDate:   "",
   issues:"None",
 });
 
@@ -89,6 +91,10 @@ export const Register = () => {
   const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
   const isTrainer = loggedInUser?.role === 'trainer';
 
+  const [activeTab,   setActiveTab]   = useState(
+    location.state?.initialTab === "payment" && isEdit && !isTrainer ? "payment" : "member"
+  );
+  const [currentMember, setCurrentMember] = useState(editData || null);
   const [step,        setStep]        = useState(1);
   const [bmiStatus,   setBmiStatus]   = useState("");
   const [bodyFatStatus, setBodyFatStatus] = useState(""); // auto from Navy formula
@@ -153,11 +159,11 @@ export const Register = () => {
       city,
       state,
       pincode:           editData.pincode   || "",
-      packages:          editData.packages  || "Basic",
-      duration:          String(editData.duration || "1"),
+      packages:          editData.packages  || "",
+      duration:          editData.duration ? String(editData.duration) : "",
       services:          editData.services  || "No",
-      startDate:         editData.startDate?.split("T")[0] || new Date().toISOString().split("T")[0],
-      endDate:           editData.endDate?.split("T")[0]   || new Date(Date.now()+30*24*60*60*1000).toISOString().split("T")[0],
+      startDate:         editData.startDate?.split("T")[0] || "",
+      endDate:           editData.endDate?.split("T")[0]   || "",
       issues:            editData.issues    || "None",
     });
 
@@ -249,6 +255,21 @@ export const Register = () => {
 
   const handleBack = () => { if (step > 1) setStep(s => s - 1); };
 
+  const handlePaymentEditSuccess = (updatedMember) => {
+    if (updatedMember) {
+      setCurrentMember(updatedMember);
+      setFormData(prev => ({
+        ...prev,
+        packages:  updatedMember.packages || prev.packages,
+        duration:  String(updatedMember.duration || prev.duration),
+        startDate: updatedMember.startDate ? toLocalDateStr(updatedMember.startDate) : prev.startDate,
+        endDate:   updatedMember.endDate ? toLocalDateStr(updatedMember.endDate) : prev.endDate,
+      }));
+    }
+    toast.success("Payment updated successfully!");
+    setTimeout(() => navigate("/members"), 1200);
+  };
+
   // ── Final submit — ONLY called by the submit button on step 4 ──────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -282,11 +303,13 @@ export const Register = () => {
       fd.append("issues",        formData.issues        || "None");
       fd.append("description",   formData.medicalConditions || "None");
       fd.append("goal",          formData.goal === "Other" ? formData.goalOther : formData.goal);
-      fd.append("packages",      formData.packages);
-      fd.append("duration",      formData.duration);
+      if (isEdit) {
+        if (formData.packages)  fd.append("packages",  formData.packages);
+        if (formData.duration)  fd.append("duration",  formData.duration);
+        if (formData.startDate) fd.append("startDate", formData.startDate);
+        if (formData.endDate)   fd.append("endDate",   formData.endDate);
+      }
       fd.append("services",      formData.services);
-      fd.append("startDate",     formData.startDate);
-      fd.append("endDate",       formData.endDate);
       fd.append("attendanceId",  formData.attendanceId || "");
 
       // Only append image if a NEW file was chosen — backend keeps existing if not sent
@@ -518,10 +541,16 @@ export const Register = () => {
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
           <span>Name: <strong>{formData.fullName}</strong></span>
           {!isTrainer && <span>Phone: <strong>{formData.phoneNumber}</strong></span>}
-          <span>Package: <strong>{formData.packages}</strong></span>
-          <span>Duration: <strong>{formData.duration} month(s)</strong></span>
-          <span>Start: <strong>{formData.startDate}</strong></span>
-          <span>End: <strong>{formData.endDate}</strong></span>
+          {formData.packages || formData.endDate ? (
+            <>
+              <span>Package: <strong>{formData.packages || "—"}</strong></span>
+              <span>Duration: <strong>{formData.duration ? (/month|day/i.test(formData.duration) ? formData.duration : `${formData.duration} month(s)`) : "—"}</strong></span>
+              <span>Start: <strong>{formData.startDate || "—"}</strong></span>
+              <span>End: <strong>{formData.endDate || "—"}</strong></span>
+            </>
+          ) : (
+            <span className="col-span-2 text-sky-700 font-semibold">Membership: New Member (Assigned upon first payment)</span>
+          )}
           {formData.attendanceId && <span>Att. ID: <strong className="text-blue-600">{formData.attendanceId}</strong></span>}
         </div>
         {isEdit && (
@@ -544,55 +573,108 @@ export const Register = () => {
         </button>
 
         <div className="bg-white shadow-xl rounded-2xl p-6 sm:p-8">
-          {/* Header */}
-          <div className="text-center mb-6">
-            <div className="w-24 h-24 bg-white rounded-2xl shadow flex items-center justify-center mx-auto mb-3 overflow-hidden">
-              <img src="/logo.jpeg" alt="WFC logo" className="w-full h-full object-cover" />
+          {/* Edit Mode Tabs (Admin Only) */}
+          {isEdit && !isTrainer && (
+            <div className="flex gap-2 p-1.5 bg-slate-100 rounded-2xl mb-6 border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setActiveTab("member")}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold transition-all ${
+                  activeTab === "member"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <User size={16} className={activeTab === "member" ? "text-red-600" : ""} />
+                Edit Member
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("payment")}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold transition-all ${
+                  activeTab === "payment"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <CreditCard size={16} className={activeTab === "payment" ? "text-red-600" : ""} />
+                Edit Payment
+              </button>
             </div>
-            <h1 className="text-2xl font-bold text-gray-800">{isEdit ? "Edit Member" : "New Registration"}</h1>
-            <p className="text-gray-400 text-sm mt-1">{isEdit ? "Update member details" : "4 steps to complete"}</p>
-          </div>
+          )}
 
-          {renderStepIndicator()}
+          {activeTab === "payment" && isEdit && !isTrainer ? (
+            <>
+              <div className="text-center mb-6">
+                <div className="w-20 h-20 bg-white rounded-2xl shadow flex items-center justify-center mx-auto mb-3 overflow-hidden">
+                  <img src="/logo.jpeg" alt="WFC logo" className="w-full h-full object-cover" />
+                </div>
+                <h1 className="text-2xl font-bold text-gray-800">Edit Payment</h1>
+                <p className="text-gray-400 text-sm mt-1">
+                  Update membership package and payment details for {currentMember?.name || editData?.name}
+                </p>
+              </div>
+              <AddPayment
+                editMember={currentMember || editData}
+                embedded={true}
+                onEditSuccess={handlePaymentEditSuccess}
+              />
+            </>
+          ) : (
+            <>
+              {/* Header */}
+              <div className="text-center mb-6">
+                <div className="w-24 h-24 bg-white rounded-2xl shadow flex items-center justify-center mx-auto mb-3 overflow-hidden">
+                  <img src="/logo.jpeg" alt="WFC logo" className="w-full h-full object-cover" />
+                </div>
+                <h1 className="text-2xl font-bold text-gray-800">{isEdit ? "Edit Member" : "New Registration"}</h1>
+                <p className="text-gray-400 text-sm mt-1">{isEdit ? "Update member details" : "4 steps to complete"}</p>
+              </div>
 
-          {/* Render step content OUTSIDE the form to prevent any accidental submit */}
-          <div className="bg-gray-50 p-5 rounded-xl mb-6">
-            {step === 1 && renderStep1()}
-            {step === 2 && renderStep2()}
-            {step === 3 && renderStep3()}
-            {step === 4 && renderStep4()}
-          </div>
+              {renderStepIndicator()}
 
-          {/* Navigation buttons — ALL type="button" EXCEPT the final submit */}
-          <div className="flex items-center justify-between gap-4 pt-4 border-t border-gray-100">
-            {step > 1 ? (
-              <button type="button" onClick={handleBack}
-                className="flex items-center gap-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold px-5 py-2.5 rounded-xl transition text-sm">
-                ← Back
-              </button>
-            ) : <div />}
+              {/* Render step content OUTSIDE the form to prevent any accidental submit */}
+              <div className="bg-gray-50 p-5 rounded-xl mb-6">
+                {step === 1 && renderStep1()}
+                {step === 2 && renderStep2()}
+                {step === 3 && renderStep3()}
+                {step === 4 && renderStep4()}
+              </div>
 
-            {step < 4 ? (
-              <button type="button" onClick={handleNext}
-                className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold px-6 py-2.5 rounded-xl transition text-sm shadow-sm">
-                Next Step →
-              </button>
-            ) : (
-              /* This is the ONLY submit trigger — completely outside any <form> tag */
-              <button type="button" disabled={isSubmitting} onClick={handleSubmit}
-                className="flex items-center gap-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 text-white font-semibold px-8 py-2.5 rounded-xl transition text-sm shadow-sm">
-                {isSubmitting ? (
-                  <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  &nbsp;{isEdit ? "Updating…" : "Registering…"}</>
+              {/* Navigation buttons — ALL type="button" EXCEPT the final submit */}
+              <div className="flex items-center justify-between gap-4 pt-4 border-t border-gray-100">
+                {step > 1 ? (
+                  <button type="button" onClick={handleBack}
+                    className="flex items-center gap-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold px-5 py-2.5 rounded-xl transition text-sm">
+                    ← Back
+                  </button>
+                ) : <div />}
+
+                {step < 4 ? (
+                  <button type="button" onClick={handleNext}
+                    className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold px-6 py-2.5 rounded-xl transition text-sm shadow-sm">
+                    Next Step →
+                  </button>
                 ) : (
-                  <><Check size={16} /> {isEdit ? "Update Member" : "Complete Registration"}</>
+                  /* This is the ONLY submit trigger — completely outside any <form> tag */
+                  <button type="button" disabled={isSubmitting} onClick={handleSubmit}
+                    className="flex items-center gap-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 text-white font-semibold px-8 py-2.5 rounded-xl transition text-sm shadow-sm">
+                    {isSubmitting ? (
+                      <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      &nbsp;{isEdit ? "Updating…" : "Registering…"}</>
+                    ) : (
+                      <><Check size={16} /> {isEdit ? "Update Member" : "Complete Registration"}</>
+                    )}
+                  </button>
                 )}
-              </button>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </div>
 
-        <p className="text-center text-xs text-gray-400 mt-4">Step {step} of 4</p>
+        {(activeTab === "member" || !isEdit || isTrainer) && (
+          <p className="text-center text-xs text-gray-400 mt-4">Step {step} of 4</p>
+        )}
       </div>
     </div>
   );

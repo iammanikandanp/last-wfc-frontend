@@ -13,13 +13,13 @@ export const getMembershipStatus = (endDate, member = null) => {
   }
 
   if (!endDate) {
-    return { key: 'unknown', label: 'Unknown', color: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400', remainingDays: 0 };
+    return { key: 'new', label: 'New', color: 'bg-sky-100 text-sky-700', dot: 'bg-sky-500', remainingDays: null };
   }
 
   const diffDays = getCalendarDiffDays(endDate);
 
   if (diffDays === null) {
-    return { key: 'unknown', label: 'Unknown', color: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400', remainingDays: 0 };
+    return { key: 'new', label: 'New', color: 'bg-sky-100 text-sky-700', dot: 'bg-sky-500', remainingDays: null };
   }
 
   if (diffDays < 0) {

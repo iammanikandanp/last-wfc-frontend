@@ -10,6 +10,7 @@ import {
   addCalendarMonths,
   getDayAfter,
   getMemberRemainingMembership,
+  calculateDurationFromDates,
 } from '../utils/dateUtils';
 import {
   Search, X, ChevronDown, Calendar, CreditCard, Smartphone,
@@ -722,10 +723,11 @@ const InvoiceModal = ({ data, onClose }) => {
 };
 
 // ─── Main AddPayment Page ────────────────────────────────────────────────────
-const AddPayment = () => {
+const AddPayment = ({ editMember = null, embedded = false, onEditSuccess = null } = {}) => {
   const navigate  = useNavigate();
   const location  = useLocation();
   const renewal   = location.state || {};
+  const isEditMode = !!editMember;
 
   const todayStr = toLocalDateStr(new Date());
 
@@ -734,7 +736,12 @@ const AddPayment = () => {
   const [blockEntries, setBlockEntries] = useState([]);
   const [search, setSearch] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
-  const [selectedMember, setSelectedMember] = useState(null);
+  const [selectedMember, setSelectedMember] = useState(editMember || null);
+
+  // Existing payment edit state
+  const [memberPayments, setMemberPayments] = useState([]);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [loadingExisting, setLoadingExisting] = useState(false);
 
   // Package
   const [selectedPkg, setSelectedPkg] = useState(null);
@@ -767,11 +774,120 @@ const AddPayment = () => {
   const [invoiceData, setInvoiceData] = useState(null);
   const searchRef = useRef(null);
 
-  const isRenewal = !!renewal.isRenewal;
+  const isRenewal = !isEditMode && !!renewal.isRenewal;
+
+  const pickCurrentPayment = (payments, member) => {
+    if (!Array.isArray(payments) || payments.length === 0) return null;
+    const memberEndStr = member?.endDate ? toLocalDateStr(member.endDate) : '';
+    if (memberEndStr) {
+      const exact = payments.find(p => p.endDate && toLocalDateStr(p.endDate) === memberEndStr);
+      if (exact) return exact;
+    }
+    return [...payments].sort((a, b) => {
+      const aEnd = a.endDate ? new Date(a.endDate).getTime() : 0;
+      const bEnd = b.endDate ? new Date(b.endDate).getTime() : 0;
+      if (bEnd !== aEnd) return bEnd - aEnd;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    })[0];
+  };
+
+  const populateFormFromPayment = (payment, member) => {
+    setEditingPayment(payment || null);
+    setSelectedMember(member);
+    setSearch(member?.name || '');
+
+    const startStr = payment?.startDate
+      ? toLocalDateStr(payment.startDate)
+      : (member?.startDate ? toLocalDateStr(member.startDate) : todayStr);
+    const endStr = payment?.endDate
+      ? toLocalDateStr(payment.endDate)
+      : (member?.endDate ? toLocalDateStr(member.endDate) : addCalendarMonths(startStr, 1));
+
+    const rawPkg = (payment?.package || member?.packages || '').trim();
+    const pkgLower = rawPkg.toLowerCase();
+    const matchedPreset = PRESET_PACKAGES.find(
+      p => p.id !== 'custom' && (pkgLower === p.label.toLowerCase() || pkgLower.startsWith(`${p.label.toLowerCase()} (`))
+    );
+
+    const dur = calculateDurationFromDates(startStr, endStr);
+    const exactMonthMatch =
+      matchedPreset &&
+      dur.months >= 1 &&
+      dur.months <= 12 &&
+      addCalendarMonths(startStr, dur.months) === endStr;
+
+    if (exactMonthMatch) {
+      setSelectedPkg(matchedPreset.id);
+      setDurationType('months');
+      setDurationMonths(dur.months);
+      setStartDate(startStr);
+      setEndDate(endStr);
+      setCustomStart(startStr);
+      setCustomEnd(endStr);
+      setCustomPkgName('');
+    } else if (rawPkg || payment) {
+      setSelectedPkg('custom');
+      setCustomPkgName(rawPkg || 'Custom');
+      setDurationType('custom');
+      setDurationMonths(dur.months >= 1 && dur.months <= 12 ? dur.months : (matchedPreset?.months || 1));
+      setStartDate(startStr);
+      setEndDate(endStr);
+      setCustomStart(startStr);
+      setCustomEnd(endStr);
+    }
+
+    setIssuedDate(
+      payment?.issuedDate
+        ? toLocalDateStr(payment.issuedDate)
+        : (payment?.createdAt ? toLocalDateStr(payment.createdAt) : todayStr)
+    );
+    setAmount(payment?.amount !== undefined && payment?.amount !== null ? String(payment.amount) : '');
+    setDiscount(payment?.discount ? String(payment.discount) : '');
+
+    const pType = payment?.paymentType || 'full';
+    setPaymentType(pType);
+    setAdvanceAmount(pType === 'partly' && payment?.advanceAmount !== undefined ? String(payment.advanceAmount) : '');
+    const due = payment?.nextDueDate || payment?.dueDate;
+    setNextDueDate(due ? toLocalDateStr(due) : '');
+    setPaymentMethod(payment?.paymentMode || 'cash');
+    setIsStartDateModified(false);
+  };
+
+  const loadMemberForEdit = async (memberToLoad) => {
+    if (!memberToLoad?._id) return;
+    setLoadingExisting(true);
+    try {
+      const [memberRes, paymentsRes] = await Promise.allSettled([
+        CustomBaseUrl.get(`/fetchone/${memberToLoad._id}`),
+        CustomBaseUrl.get(`/reg-payments/member/${memberToLoad._id}`),
+      ]);
+      const freshMember = memberRes.status === 'fulfilled' && memberRes.value.data?.data
+        ? memberRes.value.data.data
+        : memberToLoad;
+      const payments = paymentsRes.status === 'fulfilled'
+        ? (paymentsRes.value.data?.payments || [])
+        : [];
+
+      setMemberPayments(payments);
+      setMembershipInfo(getMemberRemainingMembership(freshMember, payments));
+      const currentPayment = pickCurrentPayment(payments, freshMember);
+      populateFormFromPayment(currentPayment, freshMember);
+    } catch (e) {
+      console.error('Failed to load member payment for editing:', e);
+      populateFormFromPayment(null, memberToLoad);
+    } finally {
+      setLoadingExisting(false);
+    }
+  };
 
   useEffect(() => {
-    fetchMembers();
-  }, []);
+    if (isEditMode) {
+      loadMemberForEdit(editMember);
+    } else {
+      fetchMembers();
+    }
+  // eslint-disable-next-line
+  }, [editMember?._id]);
 
   const updateMembershipAndDates = async (member, months = durationMonths) => {
     const effectiveMonths = Number(months) || 1;
@@ -810,7 +926,7 @@ const AddPayment = () => {
 
   // Pre-fill from renewal state after members list loads
   useEffect(() => {
-    if (!renewal.renewMember) return;
+    if (isEditMode || !renewal.renewMember) return;
     const m = renewal.renewMember;
     setSelectedMember(m);
     setSearch(m.name);
@@ -873,13 +989,18 @@ const AddPayment = () => {
       const months = pkg.months || 1;
       setDurationMonths(months);
       setAmount(String(pkg.price));
-      const activeStart = startDate || (membershipInfo.hasActive ? membershipInfo.suggestedStart : todayStr);
+      const activeStart = startDate || (membershipInfo.hasActive && !isEditMode ? membershipInfo.suggestedStart : todayStr);
       setEndDate(addCalendarMonths(activeStart, months));
     } else {
       setDurationType('custom');
-      setAmount('');
+      if (!isEditMode) {
+        setAmount('');
+      }
       if (!customStart) {
-        setCustomStart(startDate || (membershipInfo.hasActive ? membershipInfo.suggestedStart : todayStr));
+        setCustomStart(startDate || (membershipInfo.hasActive && !isEditMode ? membershipInfo.suggestedStart : todayStr));
+      }
+      if (isEditMode && !customEnd && endDate) {
+        setCustomEnd(endDate);
       }
     }
   };
@@ -934,7 +1055,7 @@ const AddPayment = () => {
     if (selectedPkg === 'custom' && new Date(customEnd) <= new Date(customStart)) return alert('End date must be after start date');
     if (selectedPkg !== 'custom' && (!startDate || !endDate)) return alert('Start date and end date are required');
     if (selectedPkg !== 'custom' && new Date(endDate) <= new Date(startDate)) return alert('End date must be after start date');
-    if (paymentType === 'partly' && !nextDueDate) return alert('Please select the next due date');
+    if (paymentType === 'partly' && (!isEditMode || balanceAmount > 0) && !nextDueDate) return alert('Please select the next due date');
 
     setLoading(true);
     try {
@@ -947,6 +1068,43 @@ const AddPayment = () => {
       const totalAftDiscount = Math.max(0, parseFloat(amount) - (parseFloat(discount) || 0));
       const advPaid = paymentType === 'partly' ? Math.max(0, parseFloat(advanceAmount) || 0) : totalAftDiscount;
       const balAmt  = paymentType === 'partly' ? Math.max(0, totalAftDiscount - advPaid) : 0;
+
+      if (isEditMode && editingPayment?._id) {
+        const updatePayload = {
+          package:       pkgLabel,
+          amount:        parseFloat(amount),
+          discount:      parseFloat(discount) || 0,
+          finalAmount:   totalAftDiscount,
+          paymentType,
+          advanceAmount: advPaid,
+          balanceAmount: balAmt,
+          nextDueDate:   paymentType === 'partly' ? (nextDueDate || null) : null,
+          dueDate:       paymentType === 'partly' ? (nextDueDate || null) : null,
+          paymentMode:   paymentMethod,
+          startDate:     finalStartDate,
+          endDate:       finalEndDate,
+          issuedDate,
+          duration:      selectedPkg === 'custom' ? null : Number(durationMonths),
+          paymentStatus: 'completed',
+          ...(balAmt === 0 ? { writtenOff: false, writtenOffAt: null } : {}),
+        };
+
+        const res = await CustomBaseUrl.put(`/reg-payments/${editingPayment._id}`, updatePayload);
+        if (!res.data.success) {
+          throw new Error(res.data.message || 'Failed to update payment');
+        }
+
+        const updatedPayment = res.data.payment;
+        const updatedMember = res.data.member || selectedMember;
+        setEditingPayment(updatedPayment);
+        setMemberPayments(prev => prev.map(p => p._id === updatedPayment._id ? updatedPayment : p));
+        if (updatedMember) setSelectedMember(updatedMember);
+
+        if (onEditSuccess) {
+          onEditSuccess(updatedMember, updatedPayment);
+        }
+        return;
+      }
 
       const payload = {
         registrationId: selectedMember._id,
@@ -973,6 +1131,21 @@ const AddPayment = () => {
 
       if (!res.data.success) {
         throw new Error(res.data.message || 'Failed to save payment');
+      }
+
+      if (isEditMode) {
+        let syncedMember = selectedMember;
+        try {
+          const mRes = await CustomBaseUrl.get(`/fetchone/${selectedMember._id}`);
+          if (mRes.data?.data) syncedMember = mRes.data.data;
+        } catch (err) { /* fallback to existing member */ }
+        setEditingPayment(res.data.payment);
+        setMemberPayments(prev => [res.data.payment, ...prev]);
+        setSelectedMember(syncedMember);
+        if (onEditSuccess) {
+          onEditSuccess(syncedMember, res.data.payment);
+        }
+        return;
       }
 
       // Note: the backend automatically records the collected amount as
@@ -1010,86 +1183,142 @@ const AddPayment = () => {
     ? (customPkgName || 'Custom')
     : PRESET_PACKAGES.find(p => p.id === selectedPkg)?.label || '';
 
-  return (
-    <div className="min-h-screen bg-slate-300 ">
-      <Navbar />
+  if (isEditMode && loadingExisting) {
+    return (
+      <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
+        <Loader size={24} className="animate-spin text-red-600" />
+        <p className="text-sm font-medium">Loading member payment details…</p>
+      </div>
+    );
+  }
 
-      <div className="max-w-2xl mx-auto px-4 py-8">
+  return (
+    <div className={embedded ? "w-full" : "min-h-screen bg-slate-300 "}>
+      {!embedded && <Navbar />}
+
+      <div className={embedded ? "w-full" : "max-w-2xl mx-auto px-4 py-8"}>
 
         {/* Header */}
-        <div className="flex items-center gap-3 mb-7">
-          <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-slate-200 transition">
-            <ArrowLeft size={18} className="text-slate-600" />
-          </button>
-          <div className="flex-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-slate-900">{isRenewal ? 'Renew Membership' : 'New Payment'}</h1>
-              {isRenewal && (
-                <span className="text-xs bg-violet-100 text-violet-700 font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <RefreshCw size={10} /> Renewal
-                </span>
-              )}
+        {!embedded && (
+          <div className="flex items-center gap-3 mb-7">
+            <button type="button" onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-slate-200 transition">
+              <ArrowLeft size={18} className="text-slate-600" />
+            </button>
+            <div className="flex-1">
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl font-bold text-slate-900">{isEditMode ? 'Edit Payment' : isRenewal ? 'Renew Membership' : 'New Payment'}</h1>
+                {isRenewal && (
+                  <span className="text-xs bg-violet-100 text-violet-700 font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <RefreshCw size={10} /> Renewal
+                  </span>
+                )}
+              </div>
+              <p className="text-slate-500 text-sm">{isEditMode ? `Updating payment for ${selectedMember?.name || ''}` : isRenewal ? `Renewing plan for ${renewal.renewMember?.name || ''}` : 'Create a membership payment'}</p>
             </div>
-            <p className="text-slate-500 text-sm">{isRenewal ? `Renewing plan for ${renewal.renewMember?.name || ''}` : 'Create a membership payment'}</p>
           </div>
-        </div>
+        )}
 
         {/* ── STEP 1: Member ── */}
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 mb-4">
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">1 · Member</p>
 
-          <div className="relative" ref={searchRef}>
-            <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2.5 focus-within:ring-2 focus-within:ring-red-400 focus-within:border-transparent bg-slate-50">
-              <Search size={15} className="text-slate-400 flex-shrink-0" />
-              <input
-                value={search}
-                onChange={e => { setSearch(e.target.value); setShowDropdown(true); setSelectedMember(null); }}
-                onFocus={() => setShowDropdown(true)}
-                placeholder="Search member by name or phone…"
-                className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder-slate-400"
-              />
-              {search && (
-                <button onClick={clearMember}><X size={14} className="text-slate-400" /></button>
+          {!isEditMode && (
+            <div className="relative" ref={searchRef}>
+              <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2.5 focus-within:ring-2 focus-within:ring-red-400 focus-within:border-transparent bg-slate-50">
+                <Search size={15} className="text-slate-400 flex-shrink-0" />
+                <input
+                  value={search}
+                  onChange={e => { setSearch(e.target.value); setShowDropdown(true); setSelectedMember(null); }}
+                  onFocus={() => setShowDropdown(true)}
+                  placeholder="Search member by name or phone…"
+                  className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder-slate-400"
+                />
+                {search && (
+                  <button type="button" onClick={clearMember}><X size={14} className="text-slate-400" /></button>
+                )}
+              </div>
+
+              {/* Dropdown */}
+              {showDropdown && search && filtered.length > 0 && !selectedMember && (
+                <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden">
+                  {filtered.map(m => (
+                    <button
+                      type="button"
+                      key={m._id}
+                      onClick={() => selectMember(m)}
+                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50 text-left transition"
+                    >
+                      {m.images?.profileImage ? (
+                        <img src={m.images.profileImage} alt={m.name} className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 font-bold text-xs flex-shrink-0">
+                          {m.name?.[0]?.toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800">{m.name}</p>
+                        <p className="text-xs text-slate-400">{m.phone} · {m.packages || 'No plan'}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
-
-            {/* Dropdown */}
-            {showDropdown && search && filtered.length > 0 && !selectedMember && (
-              <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden">
-                {filtered.map(m => (
-                  <button
-                    key={m._id}
-                    onClick={() => selectMember(m)}
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50 text-left transition"
-                  >
-                    {m.images?.profileImage ? (
-                      <img src={m.images.profileImage} alt={m.name} className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 font-bold text-xs flex-shrink-0">
-                        {m.name?.[0]?.toUpperCase()}
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">{m.name}</p>
-                      <p className="text-xs text-slate-400">{m.phone} · {m.packages || 'No plan'}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
 
           {/* Selected member chip */}
           {selectedMember && (
-            <div className="mt-3 flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-              <div className="w-10 h-10 rounded-full bg-red-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-                {selectedMember.name?.[0]?.toUpperCase()}
-              </div>
+            <div className={`${isEditMode ? '' : 'mt-3 '}flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3`}>
+              {selectedMember.images?.profileImage ? (
+                <img src={selectedMember.images.profileImage} alt={selectedMember.name} className="w-10 h-10 rounded-full object-cover flex-shrink-0" />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-red-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                  {selectedMember.name?.[0]?.toUpperCase()}
+                </div>
+              )}
               <div className="flex-1">
                 <p className="font-semibold text-slate-900 text-sm">{selectedMember.name}</p>
                 <p className="text-xs text-slate-500">{selectedMember.phone} · Age {selectedMember.age}</p>
               </div>
               <span className="text-xs bg-red-600 text-white px-2 py-0.5 rounded-full">Selected</span>
+            </div>
+          )}
+
+          {/* Existing payment info in Edit mode */}
+          {isEditMode && editingPayment && (
+            <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <FileText size={14} className="text-slate-500 flex-shrink-0" />
+                <span className="font-semibold text-slate-700">Editing Invoice:</span>
+                <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">{editingPayment.invoiceNo}</span>
+                {editingPayment.paymentHistory?.length > 0 && (
+                  <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
+                    {editingPayment.paymentHistory.length} transaction{editingPayment.paymentHistory.length > 1 ? 's' : ''} preserved
+                  </span>
+                )}
+              </div>
+              {memberPayments.length > 1 && (
+                <select
+                  value={editingPayment._id}
+                  onChange={(e) => {
+                    const chosen = memberPayments.find(p => p._id === e.target.value);
+                    if (chosen) populateFormFromPayment(chosen, selectedMember);
+                  }}
+                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-red-400"
+                >
+                  {memberPayments.map(p => (
+                    <option key={p._id} value={p._id}>
+                      {p.invoiceNo} · {p.package} ({p.startDate ? formatDisplayDate(p.startDate) : '—'})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
+          {isEditMode && !loadingExisting && !editingPayment && (
+            <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-xs text-amber-800">
+              No previous payment record found for this member. Saving will create their initial payment record.
             </div>
           )}
 
@@ -1116,6 +1345,7 @@ const AddPayment = () => {
               const active = selectedPkg === pkg.id;
               return (
                 <button
+                  type="button"
                   key={pkg.id}
                   onClick={() => handlePkgSelect(pkg)}
                   className={`flex flex-col items-center gap-1 p-2.5 rounded-xl border-2 transition-all text-center ${
@@ -1215,7 +1445,7 @@ const AddPayment = () => {
                   </div>
 
                   {/* Distinguished notification when effective start date differs from today */}
-                  {membershipInfo.hasActive && membershipInfo.suggestedStart !== todayStr && (
+                  {!isEditMode && membershipInfo.hasActive && membershipInfo.suggestedStart !== todayStr && (
                     <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1.5">
                       <div className="flex items-center justify-between flex-wrap gap-1 font-semibold">
                         <span className="flex items-center gap-1.5 text-amber-800 font-bold">
@@ -1248,7 +1478,7 @@ const AddPayment = () => {
                     </div>
                   )}
 
-                  {!membershipInfo.hasActive && (
+                  {!isEditMode && !membershipInfo.hasActive && (
                     <p className="text-[11px] text-slate-400">
                       Start Date defaults to today ({formatDisplayDate(todayStr)}). End Date is calculated automatically.
                     </p>
@@ -1278,7 +1508,7 @@ const AddPayment = () => {
                       />
                     </div>
                   </div>
-                  {membershipInfo.hasActive && (
+                  {!isEditMode && membershipInfo.hasActive && (
                     <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
                       Member has {membershipInfo.remainingDays} days remaining (expires {formatDisplayDate(membershipInfo.endDate)}). Suggested From Date: {formatDisplayDate(membershipInfo.suggestedStart)}.
                     </p>
@@ -1347,6 +1577,7 @@ const AddPayment = () => {
             <p className="text-xs font-semibold text-slate-500 mb-2">Payment Type</p>
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
                 onClick={() => { setPaymentType('full'); setAdvanceAmount(''); }}
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-sm font-semibold transition-all ${
                   paymentType === 'full'
@@ -1358,6 +1589,7 @@ const AddPayment = () => {
                 Full Payment
               </button>
               <button
+                type="button"
                 onClick={() => setPaymentType('partly')}
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-sm font-semibold transition-all ${
                   paymentType === 'partly'
@@ -1441,6 +1673,7 @@ const AddPayment = () => {
               { id: 'card', label: 'Card', Icon: CreditCard, color: 'text-blue-600 bg-blue-50 border-blue-200' },
             ].map(({ id, label, Icon, color }) => (
               <button
+                type="button"
                 key={id}
                 onClick={() => setPaymentMethod(id)}
                 className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border-2 transition-all ${
@@ -1497,13 +1730,20 @@ const AddPayment = () => {
 
         {/* ── Pay Button ── */}
         <button
+          type="button"
           onClick={handlePayment}
           disabled={loading || !selectedMember || !selectedPkg || !amount}
           className="w-full bg-red-600 text-white py-4 rounded-2xl font-bold text-base hover:bg-red-700 active:scale-[.98] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-red-200"
         >
-          {loading ? 'Processing…' : paymentType === 'full'
-            ? `Confirm Full Payment${totalAfterDiscount ? ` · ₹${totalAfterDiscount.toLocaleString('en-IN')}` : ''}`
-            : `Confirm Advance Payment${advancePaid ? ` · ₹${advancePaid.toLocaleString('en-IN')}` : ''}`
+          {loading
+            ? (isEditMode ? 'Updating…' : 'Processing…')
+            : isEditMode && editingPayment
+              ? (paymentType === 'full'
+                  ? `Update Full Payment${totalAfterDiscount ? ` · ₹${totalAfterDiscount.toLocaleString('en-IN')}` : ''}`
+                  : `Update Advance Payment${advancePaid ? ` · ₹${advancePaid.toLocaleString('en-IN')}` : ''}`)
+              : (paymentType === 'full'
+                  ? `Confirm Full Payment${totalAfterDiscount ? ` · ₹${totalAfterDiscount.toLocaleString('en-IN')}` : ''}`
+                  : `Confirm Advance Payment${advancePaid ? ` · ₹${advancePaid.toLocaleString('en-IN')}` : ''}`)
           }
         </button>
       </div>

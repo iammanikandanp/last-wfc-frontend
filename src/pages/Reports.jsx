@@ -279,8 +279,8 @@ export default function Reports() {
   const curMembers = filterPeriod(members, 'createdAt', curRange);
   const prvMembers = filterPeriod(members, 'createdAt', prvRange);
   const onHoldNow  = members.filter(m => m.isOnHold || m.status === 'hold').length;
-  const activeNow  = members.filter(m => !m.isOnHold && m.status !== 'hold' && new Date(m.endDate) > NOW).length;
-  const expiredNow = members.filter(m => !m.isOnHold && m.status !== 'hold' && (!m.endDate || new Date(m.endDate) <= NOW)).length;
+  const activeNow  = members.filter(m => !m.isOnHold && m.status !== 'hold' && m.endDate && new Date(m.endDate) > NOW).length;
+  const expiredNow = members.filter(m => !m.isOnHold && m.status !== 'hold' && m.endDate && new Date(m.endDate) <= NOW).length;
 
   // Renewal metrics (only isRenewal === true payments)
   const curRenew    = curPay.filter(p => p.isRenewal);

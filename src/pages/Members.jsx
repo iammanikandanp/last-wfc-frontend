@@ -42,6 +42,8 @@ const RenewModal = ({ member, onClose }) => {
     return diff > 0 ? diff : null;
   })();
 
+  const hasExistingPlan = Boolean(lastPkg || member.endDate);
+
   const handleSamePlan = () => {
     onClose();
     navigate('/payments/new', {
@@ -51,7 +53,7 @@ const RenewModal = ({ member, onClose }) => {
         renewPkgLabel: lastPkg,
         renewMonths:   lastMonths || matchedPreset?.months || 1,
         renewAmount:   matchedPreset?.price || '',
-        isRenewal:     true,
+        isRenewal:     hasExistingPlan,
       },
     });
   };
@@ -61,7 +63,7 @@ const RenewModal = ({ member, onClose }) => {
     navigate('/payments/new', {
       state: {
         renewMember: member,
-        isRenewal:   true,
+        isRenewal:   hasExistingPlan,
       },
     });
   };
@@ -74,7 +76,7 @@ const RenewModal = ({ member, onClose }) => {
           <div className="flex items-center gap-2">
             <RefreshCw size={16} />
             <div>
-              <p className="font-bold text-sm">Renew Membership</p>
+              <p className="font-bold text-sm">{hasExistingPlan ? 'Renew Membership' : 'Assign Membership'}</p>
               <p className="text-xs opacity-60">{member.name}</p>
             </div>
           </div>
@@ -98,35 +100,46 @@ const RenewModal = ({ member, onClose }) => {
             )}
           </div>
 
-          <p className="text-sm font-semibold text-slate-700 mb-3">Renew with the same plan?</p>
+          {hasExistingPlan ? (
+            <>
+              <p className="text-sm font-semibold text-slate-700 mb-3">Renew with the same plan?</p>
 
-          <div className="flex flex-col gap-2.5">
-            {matchedPreset ? (
-              <button
-                onClick={handleSamePlan}
-                className="w-full flex items-center justify-between px-4 py-3 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 active:scale-95 transition-all"
-              >
-                <span>✅ Yes — same plan &amp; duration</span>
-                <span className="text-xs opacity-80 bg-white/20 px-2 py-0.5 rounded-full">
-                  ₹{matchedPreset.price.toLocaleString('en-IN')}
-                </span>
-              </button>
-            ) : (
-              <button
-                onClick={handleDifferentPlan}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 active:scale-95 transition-all"
-              >
-                <RefreshCw size={14} /> Renew (Custom Plan)
-              </button>
-            )}
+              <div className="flex flex-col gap-2.5">
+                {matchedPreset ? (
+                  <button
+                    onClick={handleSamePlan}
+                    className="w-full flex items-center justify-between px-4 py-3 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 active:scale-95 transition-all"
+                  >
+                    <span>✅ Yes — same plan &amp; duration</span>
+                    <span className="text-xs opacity-80 bg-white/20 px-2 py-0.5 rounded-full">
+                      ₹{matchedPreset.price.toLocaleString('en-IN')}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleDifferentPlan}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 active:scale-95 transition-all"
+                  >
+                    <RefreshCw size={14} /> Renew (Custom Plan)
+                  </button>
+                )}
 
+                <button
+                  onClick={handleDifferentPlan}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200 active:scale-95 transition-all"
+                >
+                  Choose a different plan
+                </button>
+              </div>
+            </>
+          ) : (
             <button
               onClick={handleDifferentPlan}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200 active:scale-95 transition-all"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 active:scale-95 transition-all"
             >
-              Choose a different plan
+              <CreditCard size={14} /> Add First Payment
             </button>
-          </div>
+          )}
         </div>
       </div>
     </div>
@@ -145,7 +158,7 @@ const getMembershipStatus = (endDate, member = null) => {
       icon: Pause
     };
   }
-  if (!endDate) return { label: 'Unknown', color: 'bg-slate-100 text-slate-500', dot: 'bg-slate-400', icon: AlertCircle };
+  if (!endDate) return { label: 'New', color: 'bg-sky-100 text-sky-700', dot: 'bg-sky-500', icon: User };
   const diffDays = Math.ceil((new Date(endDate) - new Date()) / (1000 * 60 * 60 * 24));
   if (diffDays < 0)  return { label: 'Expired',             color: 'bg-red-100 text-red-700',     dot: 'bg-red-500',     icon: XCircle };
   if (diffDays <= 7) return { label: `Expires in ${diffDays}d`, color: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500', icon: Clock };
@@ -381,7 +394,9 @@ const Members = () => {
 
   const getStatus = (m) => {
     if (m?.isOnHold || m?.status === 'hold') return 'hold';
+    if (!m?.endDate) return 'new';
     const diff = Math.ceil((new Date(m.endDate) - new Date()) / 86400000);
+    if (Number.isNaN(diff)) return 'new';
     if (diff < 0)  return 'expired';
     if (diff <= 7) return 'expiring';
     return 'active';
@@ -436,6 +451,11 @@ const Members = () => {
     }
   };
 
+  const getRemainingDays = (m) => {
+    if (!m?.endDate) return Infinity;
+    return Math.ceil((new Date(m.endDate) - new Date()) / 86400000);
+  };
+
   const filtered = members.filter(m => {
     const q = search.toLowerCase();
     const isBlocked = isMemberBlocked(m, blockEntries);
@@ -453,8 +473,13 @@ const Members = () => {
     return matchSearch && matchFilter;
   });
 
-  const totalPages = Math.ceil(filtered.length / PER_PAGE);
-  const paginated  = filtered.slice((page-1)*PER_PAGE, page*PER_PAGE);
+  // In Admin Portal Active tab, sort members by remaining membership days ascending (fewest at top)
+  const displayedMembers = (!isTrainer && filter === 'active')
+    ? [...filtered].sort((a, b) => getRemainingDays(a) - getRemainingDays(b))
+    : filtered;
+
+  const totalPages = Math.ceil(displayedMembers.length / PER_PAGE);
+  const paginated  = displayedMembers.slice((page-1)*PER_PAGE, page*PER_PAGE);
 
   const blockedCount = blockEntries.length;
   const counts = {
@@ -530,7 +555,7 @@ const Members = () => {
               </div>
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : displayedMembers.length === 0 ? (
           <div className="text-center py-16 text-slate-400">
             <User size={40} className="mx-auto mb-3 opacity-30" />
             <p className="font-medium">No members found</p>
@@ -551,7 +576,7 @@ const Members = () => {
                 />
               ))}
             </div>
-            <Pagination page={page} totalPages={totalPages} filtered={filtered.length} onPage={setPage} />
+            <Pagination page={page} totalPages={totalPages} filtered={displayedMembers.length} onPage={setPage} />
           </>
         )}
       </div>
