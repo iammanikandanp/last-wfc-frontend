@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
-import { EditPaymentModal, QuickPaymentUpdateModal } from './Payments';
+import { EditPaymentModal, QuickPaymentUpdateModal, downloadPaymentInvoicePDF } from './Payments';
 import { useImagePreview } from '../context/ImagePreviewContext';
 import {
   ArrowLeft, Edit3, Heart, Activity, Calendar, CreditCard,
@@ -1322,6 +1322,7 @@ const MemberProfile = () => {
   const [holdSubmitting, setHoldSubmitting] = useState(false);
   const [editPaymentTarget, setEditPaymentTarget] = useState(null);
   const [quickUpdatePaymentTarget, setQuickUpdatePaymentTarget] = useState(null);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
   const { openImagePreview } = useImagePreview();
 
   useEffect(()=>{ if(id) fetchAll(); },[id]);
@@ -2394,48 +2395,108 @@ const MemberProfile = () => {
                     </thead>
                     <tbody className="text-sm font-medium">
                       {payments.slice().sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0)).map(p => (
-                        <tr key={p._id} className="border-b border-slate-100 hover:bg-slate-50 transition">
-                          <td className="py-4 px-4 text-slate-600">{new Date(p.createdAt || p.issuedDate || p.startDate).toLocaleDateString('en-IN')}</td>
-                          <td className="py-4 px-4 text-slate-800 font-bold">
-                            {p.package}
-                            {p.isRenewal && <span className="ml-2 bg-violet-100 text-violet-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Renewal</span>}
-                          </td>
-                          <td className="py-4 px-4 text-slate-500 text-xs">
-                            {p.startDate ? new Date(p.startDate).toLocaleDateString('en-IN') : '—'} <br/>
-                            to {p.endDate ? new Date(p.endDate).toLocaleDateString('en-IN') : '—'}
-                          </td>
-                          <td className="py-4 px-4 text-right font-black text-slate-800">₹{(p.finalAmount || p.amount || 0).toLocaleString('en-IN')}</td>
-                          <td className="py-4 px-4 text-right">
-                            {p.balanceAmount > 0 ? (
-                              <div>
-                                <span className="text-red-500 font-bold">Due</span>
-                                <p className="text-[10px] text-red-400">₹{p.balanceAmount.toLocaleString('en-IN')} left</p>
-                              </div>
-                            ) : (
-                              <span className="text-emerald-500 font-bold">Paid</span>
-                            )}
-                          </td>
-                          {loggedInUser?.role === 'admin' && (
-                            <td className="py-4 px-4 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => setQuickUpdatePaymentTarget({ ...p, profileImage: p.profileImage || member?.images?.profileImage })}
-                                  className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition inline-flex items-center justify-center cursor-pointer"
-                                  title="Update Payment"
-                                >
-                                  <Wallet size={12} />
-                                </button>
-                                <button
-                                  onClick={() => setEditPaymentTarget(p)}
-                                  className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
-                                  title="Edit payment & dates"
-                                >
-                                  <Edit3 size={12} /> Edit
-                                </button>
-                              </div>
+                        <React.Fragment key={p._id}>
+                          <tr className="border-b border-slate-100 hover:bg-slate-50 transition">
+                            <td className="py-4 px-4 text-slate-600">{new Date(p.createdAt || p.issuedDate || p.startDate).toLocaleDateString('en-IN')}</td>
+                            <td className="py-4 px-4 text-slate-800 font-bold">
+                              {p.package}
+                              {p.isRenewal && <span className="ml-2 bg-violet-100 text-violet-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Renewal</span>}
+                              {p.restoredFromWriteOff && <span className="ml-2 bg-orange-100 text-orange-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Restored</span>}
                             </td>
+                            <td className="py-4 px-4 text-slate-500 text-xs">
+                              {p.startDate ? new Date(p.startDate).toLocaleDateString('en-IN') : '—'} <br/>
+                              to {p.endDate ? new Date(p.endDate).toLocaleDateString('en-IN') : '—'}
+                            </td>
+                            <td className="py-4 px-4 text-right">
+                              <p className="font-black text-slate-800">₹{(p.finalAmount || p.amount || 0).toLocaleString('en-IN')}</p>
+                              <p className="text-[11px] text-emerald-600 font-semibold">Paid ₹{(p.advanceAmount || 0).toLocaleString('en-IN')}</p>
+                            </td>
+                            <td className="py-4 px-4 text-right">
+                              {p.writtenOff ? (
+                                <div>
+                                  <span className="text-orange-600 font-bold">Written Off</span>
+                                  <p className="text-[10px] text-orange-500">₹{(p.balanceAmount || 0).toLocaleString('en-IN')}</p>
+                                </div>
+                              ) : p.balanceAmount > 0 ? (
+                                <div>
+                                  <span className="text-red-500 font-bold">Due</span>
+                                  <p className="text-[10px] text-red-400">₹{p.balanceAmount.toLocaleString('en-IN')} left</p>
+                                </div>
+                              ) : (
+                                <span className="text-emerald-500 font-bold">Paid</span>
+                              )}
+                            </td>
+                            {loggedInUser?.role === 'admin' && (
+                              <td className="py-4 px-4 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    onClick={async () => {
+                                      if (downloadingInvoiceId === p._id) return;
+                                      setDownloadingInvoiceId(p._id);
+                                      try {
+                                        await downloadPaymentInvoicePDF({
+                                          ...p,
+                                          memberName: p.memberName || member?.name,
+                                          memberPhone: p.memberPhone || member?.phone,
+                                        });
+                                      } catch (err) {
+                                        alert('Could not generate PDF: ' + err.message);
+                                      } finally {
+                                        setDownloadingInvoiceId(null);
+                                      }
+                                    }}
+                                    disabled={downloadingInvoiceId === p._id}
+                                    className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                                    title="Download Invoice PDF"
+                                  >
+                                    {downloadingInvoiceId === p._id ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />}
+                                  </button>
+                                  <button
+                                    onClick={() => setQuickUpdatePaymentTarget({ ...p, profileImage: p.profileImage || member?.images?.profileImage })}
+                                    className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition inline-flex items-center justify-center cursor-pointer"
+                                    title={p.writtenOff ? "Collect Payment" : "Update Payment"}
+                                  >
+                                    <Wallet size={12} />
+                                  </button>
+                                  {!p.writtenOff && (
+                                    <button
+                                      onClick={() => setEditPaymentTarget(p)}
+                                      className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                                      title="Edit payment & dates"
+                                    >
+                                      <Edit3 size={12} /> Edit
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                          {Array.isArray(p.paymentHistory) && p.paymentHistory.length > 0 && (
+                            <tr className="bg-slate-50/70 border-b border-slate-100">
+                              <td colSpan={loggedInUser?.role === 'admin' ? 6 : 5} className="px-4 py-2.5">
+                                <div className="text-[11px] text-slate-600 space-y-1">
+                                  <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Transactions ({p.invoiceNo})</p>
+                                  {p.paymentHistory.map((tx, idx) => (
+                                    <div key={tx._id || idx} className="flex items-center justify-between gap-2 bg-white rounded-lg px-3 py-1.5 border border-slate-100">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span className="text-slate-400 font-mono text-[10px]">
+                                          {tx.date ? new Date(tx.date).toLocaleDateString('en-IN') : '—'}
+                                        </span>
+                                        <span className="truncate font-medium text-slate-700">{tx.note || 'Payment'}</span>
+                                      </div>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <span className="uppercase text-[10px] font-bold text-slate-400">{tx.paymentMode}</span>
+                                        {tx.amount > 0 && (
+                                          <span className="font-bold text-emerald-600">+₹{Number(tx.amount).toLocaleString('en-IN')}</span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
                           )}
-                        </tr>
+                        </React.Fragment>
                       ))}
                     </tbody>
                   </table>

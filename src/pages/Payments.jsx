@@ -272,6 +272,38 @@ const generatePaymentPDF = async (p) => {
   return doc;
 };
 
+/**
+ * Download an invoice PDF for a payment record, preferring the stored cloud PDF URL
+ * and falling back to client-side jsPDF generation.
+ */
+export const downloadPaymentInvoicePDF = async (p) => {
+  const safeName = `WFC-Invoice-${p.invoiceNo || 'INV'}-${(p.memberName || 'member').replace(/[^a-zA-Z0-9\s]/g, '').replace(/\s+/g, '-')}.pdf`;
+  let usedCloud = false;
+  try {
+    if (p.pdfUrl) {
+      const res = await fetch(p.pdfUrl);
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('pdf')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = safeName;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+        usedCloud = true;
+      }
+    }
+    if (!usedCloud) {
+      const doc = await generatePaymentPDF(p);
+      doc.save(safeName);
+    }
+  } catch {
+    const doc = await generatePaymentPDF(p);
+    doc.save(safeName);
+  }
+};
+
 // ── Export column definitions — shared by the Export modal, CSV and PDF ────────
 const paymentStatus = (p) => p.writtenOff ? 'Written Off' : (p.balanceAmount > 0 ? 'Pending' : 'Paid');
 
@@ -486,35 +518,11 @@ const InvoiceListModal = ({ payment, allPayments, onClose }) => {
 
   const downloadSingle = async (p) => {
     if (downloading.has(p._id)) return;
-    const safeName = `WFC-Invoice-${p.invoiceNo}-${(p.memberName||'member').replace(/[^a-zA-Z0-9\s]/g,'').replace(/\s+/g,'-')}.pdf`;
     setDownloading(prev => new Set([...prev, p._id]));
-    let usedCloud = false;
     try {
-      if (p.pdfUrl) {
-        const res = await fetch(p.pdfUrl);
-        const contentType = res.headers.get('content-type') || '';
-        if (res.ok && contentType.includes('pdf')) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = blobUrl;
-          a.download = safeName;
-          a.click();
-          URL.revokeObjectURL(blobUrl);
-          usedCloud = true;
-        }
-      }
-      if (!usedCloud) {
-        const doc = await generatePaymentPDF(p);
-        doc.save(safeName);
-      }
-    } catch {
-      try {
-        const doc = await generatePaymentPDF(p);
-        doc.save(safeName);
-      } catch(e2) {
-        alert('Could not generate PDF: ' + e2.message);
-      }
+      await downloadPaymentInvoicePDF(p);
+    } catch (e2) {
+      alert('Could not generate PDF: ' + e2.message);
     } finally {
       setDownloading(prev => { const s = new Set(prev); s.delete(p._id); return s; });
     }
@@ -952,12 +960,19 @@ const WriteOffModal = ({ payment, onConfirm, onClose }) => {
 };
 
 // ── Quick Update / Collect Payment Modal ──────────────────────────────────────
-export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
+export const QuickPaymentUpdateModal = ({ payment, isWriteOff = false, onSave, onClose }) => {
   const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
   const isTrainer = loggedInUser?.role === 'trainer';
+  const isWriteOffRecord = Boolean(isWriteOff || payment.writtenOff);
   const total = Number(payment.finalAmount || payment.amount || 0);
   const alreadyPaid = Number(payment.advanceAmount || 0);
-  const remaining = Math.max(0, total - alreadyPaid);
+  const remaining = Math.max(
+    0,
+    payment.balanceAmount !== undefined && payment.balanceAmount !== null
+      ? Number(payment.balanceAmount)
+      : total - alreadyPaid
+  );
+  const originalWrittenOff = Number(payment.writtenOffAmount) > 0 ? Number(payment.writtenOffAmount) : remaining;
 
   const [amount, setAmount] = useState(remaining > 0 ? String(remaining) : '');
   const [mode, setMode] = useState(
@@ -975,10 +990,11 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
 
   const numAmount = Number(amount || 0);
   const newAlreadyPaid = alreadyPaid + numAmount;
-  const newRemaining = Math.max(0, total - newAlreadyPaid);
+  const newRemaining = Math.max(0, remaining - numAmount);
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (numAmount <= 0) {
       setErrMsg('Please enter a valid payment amount greater than ₹0');
       return;
@@ -995,7 +1011,9 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
         amount: numAmount,
         paymentMode: mode.toLowerCase() === 'gpay' ? 'upi' : mode.toLowerCase(),
         paymentDate,
-        note: `Quick payment update: ₹${numAmount.toLocaleString('en-IN')}`
+        note: isWriteOffRecord
+          ? `Collected ₹${numAmount.toLocaleString('en-IN')} from write-off`
+          : `Quick payment update: ₹${numAmount.toLocaleString('en-IN')}`
       });
       await onSave();
       onClose();
@@ -1011,10 +1029,10 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden" onClick={e => e.stopPropagation()} style={{animation:'su .2s ease'}}>
         <div className="bg-gradient-to-r from-emerald-600 to-teal-700 px-5 py-4 flex items-center justify-between text-white">
           <div className="flex items-center gap-2">
-            <Wallet size={18}/>
+            {isWriteOffRecord ? <DollarSign size={18}/> : <Wallet size={18}/>}
             <div>
-              <p className="font-bold text-sm">Update Payment</p>
-              <p className="text-[10px] text-emerald-100">Collect member payment</p>
+              <p className="font-bold text-sm">{isWriteOffRecord ? 'Collect Payment' : 'Update Payment'}</p>
+              <p className="text-[10px] text-emerald-100">{isWriteOffRecord ? 'Restore & collect written-off balance' : 'Collect member payment'}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/20 transition cursor-pointer">
@@ -1058,12 +1076,19 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
                 <p className="text-xs font-bold text-emerald-600">₹{alreadyPaid.toLocaleString('en-IN')}</p>
               </div>
               <div>
-                <p className="text-[10px] text-slate-400 font-semibold uppercase">Remaining</p>
+                <p className="text-[10px] text-slate-400 font-semibold uppercase">{isWriteOffRecord ? 'Outstanding' : 'Remaining'}</p>
                 <p className={`text-xs font-bold ${remaining > 0 ? 'text-red-600' : 'text-slate-400'}`}>
                   ₹{remaining.toLocaleString('en-IN')}
                 </p>
               </div>
             </div>
+
+            {isWriteOffRecord && (
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] bg-orange-50/80 border border-orange-100 rounded-lg px-2.5 py-1.5">
+                <span className="text-orange-700 font-semibold">Original Written-Off Amount</span>
+                <span className="font-black text-orange-700">₹{originalWrittenOff.toLocaleString('en-IN')}</span>
+              </div>
+            )}
           </div>
 
           {remaining === 0 ? (
@@ -1111,7 +1136,9 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
                   <div className="flex justify-between items-center text-slate-600">
                     <span>New Remaining Balance:</span>
                     <span className={`font-bold ${newRemaining === 0 ? 'text-emerald-700' : 'text-red-600'}`}>
-                      {newRemaining === 0 ? '₹0 (Fully Paid ✅)' : `₹${newRemaining.toLocaleString('en-IN')}`}
+                      {newRemaining === 0
+                        ? '₹0 (Fully Paid ✅)'
+                        : `₹${newRemaining.toLocaleString('en-IN')}${isWriteOffRecord ? ' (Restored to Pending)' : ''}`}
                     </span>
                   </div>
                 </div>
@@ -1161,7 +1188,7 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
             {remaining > 0 && (
               <button
                 type="submit"
-                disabled={saving || numAmount <= 0}
+                disabled={saving || numAmount <= 0 || numAmount > remaining}
                 className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition disabled:opacity-40 flex items-center justify-center gap-1 shadow-sm"
               >
                 {saving ? (
@@ -1170,7 +1197,7 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
                     <span>Saving...</span>
                   </>
                 ) : (
-                  <span>Save Payment</span>
+                  <span>{isWriteOffRecord ? `Collect ₹${numAmount > 0 ? numAmount.toLocaleString('en-IN') : '0'}` : 'Save Payment'}</span>
                 )}
               </button>
             )}
@@ -1182,68 +1209,9 @@ export const QuickPaymentUpdateModal = ({ payment, onSave, onClose }) => {
 };
 
 // ── Pay Now Modal (collect written-off balance) ───────────────────────────────
-const PayNowModal = ({ payment, onSave, onClose }) => {
-  const [saving, setSaving] = useState(false);
-  const [errMsg, setErrMsg] = useState('');
-  const [mode, setMode] = useState('cash');
-  const handlePay = async () => {
-    setSaving(true); setErrMsg('');
-    try {
-      await CustomBaseUrl.put(`/reg-payments/${payment._id}`, {
-        paymentMode: mode,
-        paymentType: 'full',
-        advanceAmount: payment.finalAmount,
-        balanceAmount: 0,
-        writtenOff: false,
-        writtenOffAt: null,
-      });
-
-      // Note: the backend automatically records the newly collected balance
-      // as Income → Admission when advanceAmount increases (see
-      // regPaymentController.js#updateRegPayment).
-
-      onSave();
-      onClose();
-    } catch(e) {
-      setErrMsg(e.response?.data?.message || e.message || 'Update failed');
-    } finally { setSaving(false); }
-  };
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden" onClick={e => e.stopPropagation()} style={{animation:'su .2s ease'}}>
-        <div className="bg-gradient-to-r from-emerald-600 to-green-600 px-5 py-4 flex items-center justify-between text-white">
-          <div className="flex items-center gap-2"><DollarSign size={18}/><p className="font-bold text-sm">Collect Payment</p></div>
-          <button onClick={onClose}><X size={16} className="opacity-70 hover:opacity-100"/></button>
-        </div>
-        <div className="p-5">
-          <div className="bg-slate-50 rounded-xl p-4 mb-4 text-center">
-            <p className="text-xs text-slate-500 mb-1">{payment.memberName} · {payment.invoiceNo}</p>
-            <p className="text-2xl font-black text-emerald-600">₹{(payment.balanceAmount||0).toLocaleString('en-IN')}</p>
-            <p className="text-xs text-slate-400 mt-0.5">Balance to collect</p>
-          </div>
-          <label className="block text-xs font-semibold text-slate-500 mb-1">Payment Mode</label>
-          <div className="flex gap-2 mb-4">
-            {['cash','upi','card'].map(m => (
-              <button key={m} onClick={() => setMode(m)}
-                className={`flex-1 py-2 rounded-xl text-xs font-bold capitalize transition border ${mode===m ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                {m}
-              </button>
-            ))}
-          </div>
-          {errMsg && <div className="bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-3 text-xs text-red-700">{errMsg}</div>}
-          <div className="flex gap-2">
-            <button onClick={onClose} className="flex-1 py-2.5 border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 transition">Cancel</button>
-            <button onClick={handlePay} disabled={saving}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-40">
-              {saving ? <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"/> : <Check size={14}/>}
-              Collect ₹{(payment.balanceAmount||0).toLocaleString('en-IN')}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+const PayNowModal = ({ payment, onSave, onClose }) => (
+  <QuickPaymentUpdateModal payment={payment} isWriteOff={true} onSave={onSave} onClose={onClose} />
+);
 
 // ── Main Payments Page ────────────────────────────────────────────────────────
 const Payments = () => {
@@ -1260,16 +1228,13 @@ const Payments = () => {
   const [dateTo] = useState('');
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const [emailTarget, setEmailTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const [invoiceTarget, setInvoiceTarget] = useState(null);
   const [quickUpdateTarget, setQuickUpdateTarget] = useState(null);
   const [sharingWa, setSharingWa] = useState(false);
   const { openImagePreview } = useImagePreview();
 
-  const [writeOffTarget, setWriteOffTarget] = useState(null);
   const [payNowTarget, setPayNowTarget] = useState(null);
   const [blockList, setBlockList] = useState([]);
 
@@ -1292,6 +1257,14 @@ const Payments = () => {
 
   const handleShareAsPDF = async (p) => {
     await shareInvoiceAsPDF(p, setSharingWa);
+  };
+
+  const getPaymentWhatsAppMessage = (p) => {
+    if (p.balanceAmount > 0 && !p.writtenOff) {
+      return getPaymentPendingWhatsAppMessage(p.memberName, p.balanceAmount, p.nextDueDate || p.dueDate);
+    }
+    const amt = (p.finalAmount || p.amount || 0).toLocaleString('en-IN');
+    return `Hi ${p.memberName || 'Member'} 👋\n\nThank you for your payment of ₹${amt} for the ${p.package || 'Membership'} plan at ${GYM_NAME}.\n\nInvoice No: ${p.invoiceNo || '—'}\nStay strong! 💪`;
   };
 
   const fetchAll = async () => {
@@ -1321,18 +1294,6 @@ const Payments = () => {
       setPayments(prev => prev.filter(p => p._id !== deleteTarget._id));
       setDeleteTarget(null);
     } catch(e) { alert('Delete failed: ' + (e.response?.data?.message || e.message)); }
-  };
-
-  const handleWriteOff = async () => {
-    if (!writeOffTarget) return;
-    try {
-      await CustomBaseUrl.put(`/reg-payments/${writeOffTarget._id}`, {
-        writtenOff: true,
-        writtenOffAt: new Date().toISOString(),
-      });
-      await fetchAll();
-      setWriteOffTarget(null);
-    } catch(e) { alert('Write-off failed: ' + (e.response?.data?.message || e.message)); }
   };
 
   const cleanPhone = (p) => (p || '').toString().replace(/\D/g, '').slice(-10);
@@ -1543,7 +1504,9 @@ const Payments = () => {
                         <td className="px-3 py-2.5">
                           {isPending
                             ? <span className="font-bold text-red-600 whitespace-nowrap">₹{p.balanceAmount.toLocaleString('en-IN')}</span>
-                            : <span className="text-slate-400 font-semibold">—</span>}
+                            : isWrittenOff && p.balanceAmount > 0
+                              ? <span className="font-bold text-orange-600 whitespace-nowrap">₹{p.balanceAmount.toLocaleString('en-IN')}</span>
+                              : <span className="text-slate-400 font-semibold">—</span>}
                         </td>
                         <td className="px-3 py-2.5 text-amber-600 font-semibold whitespace-nowrap">
                           {isPending && (p.nextDueDate || p.dueDate) ? new Date(p.nextDueDate || p.dueDate).toLocaleDateString('en-IN') : '—'}
@@ -1564,15 +1527,24 @@ const Payments = () => {
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-1">
-                            <button onClick={() => setInvoiceTarget(p)} title="View & download invoices" className="p-1.5 rounded-lg bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition"><FileText size={13}/></button>
-                            <button onClick={() => setQuickUpdateTarget(p)} title="Update Payment" className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition"><Wallet size={13}/></button>
-                            {!isTrainer && (
-                              <button onClick={() => handleShareAsPDF(p)} disabled={sharingWa} title="Send invoice PDF via WhatsApp" className="p-1.5 rounded-lg bg-green-50 text-green-600 hover:bg-green-100 hover:text-green-700 transition disabled:opacity-40">{sharingWa ? <Loader size={13} className="animate-spin"/> : <WhatsAppIcon size={13}/>}</button>
-                            )}
-                            <button onClick={() => setEditTarget(p)} title="Edit payment" className="p-1.5 rounded-lg bg-blue-50 text-blue-500 hover:bg-blue-100 hover:text-blue-700 transition"><Edit3 size={13}/></button>
-                            <button onClick={() => setDeleteTarget(p)} title="Delete payment" className="p-1.5 rounded-lg bg-red-50 text-red-400 hover:bg-red-100 hover:text-red-600 transition"><Trash2 size={13}/></button>
-                            {isPending && (
+                            {isWrittenOff || filter === 'writtenoff' ? (
+                              p.balanceAmount > 0 ? (
+                                <button
+                                  onClick={() => setPayNowTarget(p)}
+                                  title="Collect Payment"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold transition whitespace-nowrap"
+                                >
+                                  <DollarSign size={13}/> Collect Payment
+                                </button>
+                              ) : null
+                            ) : filter === 'pending' ? (
                               <>
+                                <button onClick={() => setQuickUpdateTarget(p)} title="Update Payment" className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition"><Wallet size={13}/></button>
+                                {!isTrainer && (
+                                  <button onClick={() => handleShareAsPDF(p)} disabled={sharingWa} title="Send invoice PDF via WhatsApp" className="p-1.5 rounded-lg bg-green-50 text-green-600 hover:bg-green-100 hover:text-green-700 transition disabled:opacity-40">{sharingWa ? <Loader size={13} className="animate-spin"/> : <WhatsAppIcon size={13}/>}</button>
+                                )}
+                                <button onClick={() => setEditTarget(p)} title="Edit payment" className="p-1.5 rounded-lg bg-blue-50 text-blue-500 hover:bg-blue-100 hover:text-blue-700 transition"><Edit3 size={13}/></button>
+                                <button onClick={() => setDeleteTarget(p)} title="Delete payment" className="p-1.5 rounded-lg bg-red-50 text-red-400 hover:bg-red-100 hover:text-red-600 transition"><Trash2 size={13}/></button>
                                 {!isTrainer && (() => {
                                   const waMessage = getPaymentPendingWhatsAppMessage(p.memberName, p.balanceAmount, p.nextDueDate || p.dueDate);
                                   const isValidPhone = !!formatPhoneNumber(p.memberPhone);
@@ -1585,7 +1557,7 @@ const Payments = () => {
                                         }}
                                         disabled={!isValidPhone}
                                         className={`p-1.5 rounded-lg transition ${isValidPhone ? 'bg-green-50 text-green-600 hover:bg-green-100 hover:text-green-700' : 'bg-slate-50 text-slate-300 cursor-not-allowed'}`}
-                                        title={isValidPhone ? "Send WhatsApp Message" : "No valid phone number"}
+                                        title={isValidPhone ? "Send WhatsApp Reminder Message" : "No valid phone number"}
                                       >
                                         <MessageCircle size={13} />
                                       </button>
@@ -1593,12 +1565,32 @@ const Payments = () => {
                                   }
                                   return null;
                                 })()}
-                                <button onClick={() => setEmailTarget(p)} title="Send reminder email" className="p-1.5 rounded-lg bg-amber-50 text-amber-500 hover:bg-amber-100 hover:text-amber-700 transition"><Mail size={13}/></button>
-                                <button onClick={() => setWriteOffTarget(p)} title="Write off — mark balance as never to be collected" className="p-1.5 rounded-lg bg-orange-50 text-orange-500 hover:bg-orange-100 hover:text-orange-700 transition"><Ban size={13}/></button>
                               </>
-                            )}
-                            {isWrittenOff && (
-                              <button onClick={() => setPayNowTarget(p)} title="Member is back — collect the balance now" className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition"><DollarSign size={13}/></button>
+                            ) : (
+                              <>
+                                <button onClick={() => setEditTarget(p)} title="Edit payment" className="p-1.5 rounded-lg bg-blue-50 text-blue-500 hover:bg-blue-100 hover:text-blue-700 transition"><Edit3 size={13}/></button>
+                                <button onClick={() => setDeleteTarget(p)} title="Delete payment" className="p-1.5 rounded-lg bg-red-50 text-red-400 hover:bg-red-100 hover:text-red-600 transition"><Trash2 size={13}/></button>
+                                {!isTrainer && (() => {
+                                  const waMessage = getPaymentWhatsAppMessage(p);
+                                  const isValidPhone = !!formatPhoneNumber(p.memberPhone);
+                                  return (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleWhatsAppClick(p.memberPhone, waMessage);
+                                      }}
+                                      disabled={!isValidPhone}
+                                      className={`p-1.5 rounded-lg transition ${isValidPhone ? 'bg-green-50 text-green-600 hover:bg-green-100 hover:text-green-700' : 'bg-slate-50 text-slate-300 cursor-not-allowed'}`}
+                                      title={isValidPhone ? "Send WhatsApp Message" : "No valid phone number"}
+                                    >
+                                      <MessageCircle size={13} />
+                                    </button>
+                                  );
+                                })()}
+                                {!isTrainer && (
+                                  <button onClick={() => handleShareAsPDF(p)} disabled={sharingWa} title="Send invoice PDF via WhatsApp" className="p-1.5 rounded-lg bg-green-50 text-green-600 hover:bg-green-100 hover:text-green-700 transition disabled:opacity-40">{sharingWa ? <Loader size={13} className="animate-spin"/> : <WhatsAppIcon size={13}/>}</button>
+                                )}
+                              </>
                             )}
                           </div>
                         </td>
@@ -1630,12 +1622,9 @@ const Payments = () => {
         )}
       </div>
 
-      {invoiceTarget && <InvoiceListModal payment={invoiceTarget} allPayments={enriched} onClose={() => setInvoiceTarget(null)}/>}
       {quickUpdateTarget && <QuickPaymentUpdateModal payment={quickUpdateTarget} onSave={fetchAll} onClose={() => setQuickUpdateTarget(null)}/>}
-      {emailTarget && <EmailModal payment={emailTarget} onClose={() => setEmailTarget(null)}/>}
       {editTarget && <EditPaymentModal payment={editTarget} onSave={fetchAll} onClose={() => setEditTarget(null)}/>}
       {deleteTarget && <DeletePaymentModal payment={deleteTarget} onConfirm={handleDeleteConfirm} onClose={() => setDeleteTarget(null)}/>}
-      {writeOffTarget && <WriteOffModal payment={writeOffTarget} onConfirm={handleWriteOff} onClose={() => setWriteOffTarget(null)}/>}
       {payNowTarget && <PayNowModal payment={payNowTarget} onSave={fetchAll} onClose={() => setPayNowTarget(null)}/>}
       {exportModalOpen && <ExportModal allRows={enriched} onClose={() => setExportModalOpen(false)}/>}
 
