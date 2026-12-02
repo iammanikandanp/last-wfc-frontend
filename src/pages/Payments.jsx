@@ -1230,6 +1230,7 @@ const Payments = () => {
   const [page, setPage] = useState(1);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [writeOffTarget, setWriteOffTarget] = useState(null);
 
   const [quickUpdateTarget, setQuickUpdateTarget] = useState(null);
   const [sharingWa, setSharingWa] = useState(false);
@@ -1294,6 +1295,25 @@ const Payments = () => {
       setPayments(prev => prev.filter(p => p._id !== deleteTarget._id));
       setDeleteTarget(null);
     } catch(e) { alert('Delete failed: ' + (e.response?.data?.message || e.message)); }
+  };
+
+  const handleWriteOffConfirm = async () => {
+    if (!writeOffTarget) return;
+    try {
+      const res = await CustomBaseUrl.put(`/reg-payments/${writeOffTarget._id}`, {
+        writtenOff: true,
+        writtenOffAt: new Date(),
+      });
+      const updated = res.data?.payment || res.data?.data;
+      if (updated) {
+        setPayments(prev => prev.map(p => (p._id === writeOffTarget._id ? updated : p)));
+      } else {
+        await fetchAll();
+      }
+      setWriteOffTarget(null);
+    } catch (e) {
+      alert('Write-off failed: ' + (e.response?.data?.message || e.message));
+    }
   };
 
   const cleanPhone = (p) => (p || '').toString().replace(/\D/g, '').slice(-10);
@@ -1545,6 +1565,7 @@ const Payments = () => {
                                 )}
                                 <button onClick={() => setEditTarget(p)} title="Edit payment" className="p-1.5 rounded-lg bg-blue-50 text-blue-500 hover:bg-blue-100 hover:text-blue-700 transition"><Edit3 size={13}/></button>
                                 <button onClick={() => setDeleteTarget(p)} title="Delete payment" className="p-1.5 rounded-lg bg-red-50 text-red-400 hover:bg-red-100 hover:text-red-600 transition"><Trash2 size={13}/></button>
+                                <button onClick={() => setWriteOffTarget(p)} title="Write Off" className="p-1.5 rounded-lg bg-orange-50 text-orange-600 hover:bg-orange-100 hover:text-orange-700 transition"><Ban size={13}/></button>
                                 {!isTrainer && (() => {
                                   const waMessage = getPaymentPendingWhatsAppMessage(p.memberName, p.balanceAmount, p.nextDueDate || p.dueDate);
                                   const isValidPhone = !!formatPhoneNumber(p.memberPhone);
@@ -1625,6 +1646,7 @@ const Payments = () => {
       {quickUpdateTarget && <QuickPaymentUpdateModal payment={quickUpdateTarget} onSave={fetchAll} onClose={() => setQuickUpdateTarget(null)}/>}
       {editTarget && <EditPaymentModal payment={editTarget} onSave={fetchAll} onClose={() => setEditTarget(null)}/>}
       {deleteTarget && <DeletePaymentModal payment={deleteTarget} onConfirm={handleDeleteConfirm} onClose={() => setDeleteTarget(null)}/>}
+      {writeOffTarget && <WriteOffModal payment={writeOffTarget} onConfirm={handleWriteOffConfirm} onClose={() => setWriteOffTarget(null)}/>}
       {payNowTarget && <PayNowModal payment={payNowTarget} onSave={fetchAll} onClose={() => setPayNowTarget(null)}/>}
       {exportModalOpen && <ExportModal allRows={enriched} onClose={() => setExportModalOpen(false)}/>}
 
