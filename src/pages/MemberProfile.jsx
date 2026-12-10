@@ -907,8 +907,8 @@ const CafeteriaHistoryModal = ({ member, cafeteriaData, onClose }) => {
           <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 mb-6 text-center">
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Current Balance Available</p>
             <p className={`text-3xl font-black mt-2 ${cafeteriaData.balance > 0 ? 'text-emerald-600' : cafeteriaData.balance < 0 ? 'text-red-600' : 'text-slate-700'}`}>
-              ₹{Math.abs(cafeteriaData.balance || 0).toLocaleString('en-IN')}
-              {cafeteriaData.balance < 0 ? ' (Due)' : ''}
+              {cafeteriaData.balance > 0 ? '+' : ''}₹{Math.abs(cafeteriaData.balance || 0).toLocaleString('en-IN')}
+              {cafeteriaData.balance < 0 ? ' (Due)' : cafeteriaData.balance > 0 ? ' (Credit)' : ''}
             </p>
           </div>
 
@@ -919,24 +919,36 @@ const CafeteriaHistoryModal = ({ member, cafeteriaData, onClose }) => {
                 <p className="text-sm font-medium text-slate-500">No cafeteria transactions found.</p>
               </div>
             ) : (
-              cafeteriaData.transactions.map(t => (
+              cafeteriaData.transactions.map(t => {
+                const label = (Array.isArray(t.items) && t.items.length > 0)
+                  ? t.items.map(i => `${i.itemName} x${i.quantity}`).join(', ')
+                  : `${t.itemName || t.item?.itemName || 'Item'}${t.quantity > 1 ? ` x${t.quantity}` : ''}`;
+                const badgeClass = t.paymentStatus === 'Paid'
+                  ? 'text-emerald-600 bg-emerald-50'
+                  : t.paymentStatus === 'Partially Paid'
+                  ? 'text-amber-600 bg-amber-50'
+                  : 'text-red-500 bg-red-50';
+                const rem = Math.max(0, (t.totalAmount || 0) - (t.paidAmount || 0));
+                return (
                 <div key={t._id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center">
                       <Apple size={18} className="text-orange-500"/>
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-slate-800">{t.itemName || t.item?.itemName || 'Item'} {t.quantity > 1 ? <span className="text-xs font-semibold text-slate-400 ml-1">x{t.quantity}</span> : ''}</p>
+                      <p className="text-sm font-bold text-slate-800">{label}</p>
                       <p className="text-[11px] text-slate-500 font-medium mt-0.5">{new Date(t.transactionDate).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
-                      {t.paymentMode && <p className="text-[10px] text-slate-400 mt-0.5">Paid via {t.paymentMode}</p>}
+                      {t.paymentMode && (t.newPaymentAmount > 0 || t.paidAmount > (t.previousBalanceUsed || 0)) && <p className="text-[10px] text-slate-400 mt-0.5">Paid via {t.paymentMode}</p>}
                     </div>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-black text-slate-700">₹{(t.totalAmount || 0).toLocaleString('en-IN')}</p>
-                    <p className={`text-[10px] font-bold mt-1 uppercase tracking-wide ${t.paymentStatus === 'Paid' ? 'text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full inline-block' : 'text-red-500 bg-red-50 px-2 py-0.5 rounded-full inline-block'}`}>{t.paymentStatus}</p>
+                    {rem > 0 && <p className="text-[10px] font-semibold text-red-500">Due: ₹{rem.toLocaleString('en-IN')}</p>}
+                    <p className={`text-[10px] font-bold mt-1 uppercase tracking-wide px-2 py-0.5 rounded-full inline-block ${badgeClass}`}>{t.paymentStatus}</p>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -1945,7 +1957,7 @@ const MemberProfile = () => {
                    <p className="text-[10px] font-bold text-orange-400 uppercase tracking-widest mb-1 flex items-center gap-1"><Apple size={10}/> Cafeteria</p>
                    {cafeteriaData ? (
                      <p className={`font-black text-lg ${cafeteriaData.balance > 0 ? 'text-emerald-600' : cafeteriaData.balance < 0 ? 'text-red-600' : 'text-slate-800'}`}>
-                       ₹{Math.abs(cafeteriaData.balance || 0).toLocaleString('en-IN')}{cafeteriaData.balance < 0 ? ' Due' : ''}
+                       {cafeteriaData.balance > 0 ? '+' : ''}₹{Math.abs(cafeteriaData.balance || 0).toLocaleString('en-IN')}{cafeteriaData.balance < 0 ? ' Due' : cafeteriaData.balance > 0 ? ' Credit' : ''}
                      </p>
                    ) : <p className="font-bold text-slate-400 text-sm">...</p>}
                  </div>
@@ -2523,9 +2535,10 @@ const MemberProfile = () => {
                     <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl text-center">
                       <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Available Balance</p>
                       <p className={`text-4xl font-black ${cafeteriaData.balance > 0 ? 'text-emerald-600' : cafeteriaData.balance < 0 ? 'text-red-600' : 'text-slate-800'}`}>
-                        ₹{Math.abs(cafeteriaData.balance || 0).toLocaleString('en-IN')}
+                        {cafeteriaData.balance > 0 ? '+' : ''}₹{Math.abs(cafeteriaData.balance || 0).toLocaleString('en-IN')}
                       </p>
                       {cafeteriaData.balance < 0 && <p className="text-sm font-bold text-red-500 mt-2">Amount Due</p>}
+                      {cafeteriaData.balance > 0 && <p className="text-sm font-bold text-emerald-600 mt-2">Advance Credit</p>}
                     </div>
                   </div>
 
@@ -2537,23 +2550,35 @@ const MemberProfile = () => {
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {cafeteriaData.transactions.map(t => (
+                        {cafeteriaData.transactions.map(t => {
+                          const label = (Array.isArray(t.items) && t.items.length > 0)
+                            ? t.items.map(i => `${i.itemName} x${i.quantity}`).join(', ')
+                            : `${t.itemName || t.item?.itemName || 'Item'} x${t.quantity || 1}`;
+                          const badgeClass = t.paymentStatus === 'Paid'
+                            ? 'bg-emerald-50 text-emerald-600'
+                            : t.paymentStatus === 'Partially Paid'
+                            ? 'bg-amber-50 text-amber-600'
+                            : 'bg-red-50 text-red-600';
+                          const rem = Math.max(0, (t.totalAmount || 0) - (t.paidAmount || 0));
+                          return (
                           <div key={t._id} className="flex items-center justify-between p-4 bg-white border border-slate-100 rounded-xl shadow-sm hover:shadow-md transition">
                             <div className="flex items-center gap-4">
                               <div className="w-10 h-10 bg-orange-50 text-orange-500 rounded-lg flex items-center justify-center font-bold">
                                 <Apple size={20}/>
                               </div>
                               <div>
-                                <p className="font-bold text-slate-800">{t.itemName || t.item?.itemName || 'Item'} <span className="text-slate-400 text-sm font-medium ml-1">x{t.quantity || 1}</span></p>
+                                <p className="font-bold text-slate-800">{label}</p>
                                 <p className="text-xs text-slate-400 font-medium">{new Date(t.transactionDate).toLocaleString('en-IN')}</p>
                               </div>
                             </div>
                             <div className="text-right">
                               <p className="font-black text-slate-800 text-lg">₹{(t.totalAmount || 0).toLocaleString('en-IN')}</p>
-                              <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-md ${t.paymentStatus === 'Paid' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>{t.paymentStatus}</span>
+                              {rem > 0 && <p className="text-[10px] font-semibold text-red-500">Due: ₹{rem.toLocaleString('en-IN')}</p>}
+                              <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-md ${badgeClass}`}>{t.paymentStatus}</span>
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

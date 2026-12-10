@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import toast from 'react-hot-toast';
 import { Plus, Search, Box, Coffee, X, Filter, Calendar, Trash2, Edit, ChevronLeft, ChevronRight, CreditCard, DollarSign, Wallet } from 'lucide-react';
 import { useImagePreview } from '../context/ImagePreviewContext';
 
-const rupee = (value) => '₹' + Number(value || 0).toLocaleString('en-IN');
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const rupee = (value) => '₹' + Number(round2(value) || 0).toLocaleString('en-IN');
 const fmtDate = (value) => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const fmtTime = (value) => value ? new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—';
+const sortNewestFirst = (a, b) =>
+  (new Date(b.transactionDate || b.createdAt || 0) - new Date(a.transactionDate || a.createdAt || 0)) ||
+  (new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
 const PERIODS = [
   { key: 'today', label: 'Today' },
@@ -28,7 +32,7 @@ function periodRange(key, s, e) {
   if (key === 'custom') {
     return {
       start: s ? new Date(s + 'T00:00:00') : new Date(2000, 0, 1),
-      end: e ? new Date(e + 'T23:59:59') : new Date(),
+      end: e ? new Date(e + 'T23:59:59.999') : new Date(new Date().setHours(23, 59, 59, 999)),
     };
   }
   const end = new Date(), start = new Date();
@@ -40,6 +44,7 @@ function periodRange(key, s, e) {
   else if (key === 'year') { start.setFullYear(start.getFullYear() - 1); start.setDate(1); }
   else start.setFullYear(2000);
   start.setHours(0, 0, 0, 0);
+  end.setHours(23, 59, 59, 999);
   return { start, end };
 }
 
@@ -52,6 +57,7 @@ function inRange(dateStr, { start, end }) {
 const STATUS_TABS = [
   { key: 'All', label: 'All' },
   { key: 'Paid', label: 'Paid' },
+  { key: 'Partially Paid', label: 'Partially Paid' },
   { key: 'Unpaid', label: 'Unpaid' },
   { key: 'Extra', label: 'Extra Amount' },
   { key: 'Admin', label: 'Admin' },
@@ -99,10 +105,12 @@ const Pagination = ({ page, totalPages, filtered: filteredCount, onPage }) => {
 export default function Cafeteria() {
 
   const [transactions, setTransactions] = useState([]);
+  const [cafeteriaPayments, setCafeteriaPayments] = useState([]);
   const [members, setMembers] = useState([]);
   const [activeTab, setActiveTab] = useState('All');
   const [page, setPage] = useState(1);
   const [recordLoading, setRecordLoading] = useState(false);
+  const savingTxRef = useRef(false);
   const [isSelfMode, setIsSelfMode] = useState(false);
   const [formError, setFormError] = useState('');
   const [showRecordModal, setShowRecordModal] = useState(false);
@@ -124,6 +132,7 @@ export default function Cafeteria() {
   const [showItemDropdown, setShowItemDropdown] = useState(false);
   const [selectedHistoryMember, setSelectedHistoryMember] = useState(null);
   const [selectedHistoryStock, setSelectedHistoryStock] = useState(null);
+  const [stockSearch, setStockSearch] = useState('');
   const [editingRecord, setEditingRecord] = useState(null);
   const [quickUpdateCafeteriaTarget, setQuickUpdateCafeteriaTarget] = useState(null);
   const { openImagePreview } = useImagePreview();
@@ -141,9 +150,14 @@ export default function Cafeteria() {
 
   
   // Calculate bill total dynamically from added items
-  const currentBillTotal = billItems.reduce((sum, item) => sum + item.amount, 0);
-  const paidAmount = Number(recordForm.paidAmount || 0);
-  const resultingBalance = memberBalance + paidAmount - currentBillTotal;
+  const currentBillTotal = round2(billItems.reduce((sum, item) => sum + item.amount, 0));
+  const paidAmount = round2(Number(recordForm.paidAmount || 0));
+  const resultingBalance = round2(memberBalance + paidAmount - currentBillTotal);
+  const creditAvail = Math.max(0, memberBalance);
+  const previewCovered = round2(creditAvail + paidAmount);
+  const previewStatus = previewCovered >= currentBillTotal
+    ? (resultingBalance > 0.009 ? 'Extra Amount' : 'Paid')
+    : (previewCovered > 0 ? 'Partially Paid' : 'Unpaid');
 
 
 
@@ -182,7 +196,9 @@ export default function Cafeteria() {
   const fetchTransactions = async () => {
     try {
       const res = await CustomBaseUrl.get(`/cafeteria/transactions`);
-      setTransactions(res.data?.data || []);
+      const list = (res.data?.data || []).slice().sort(sortNewestFirst);
+      setTransactions(list);
+      setCafeteriaPayments(res.data?.payments || []);
     } catch {
     }
   };
@@ -203,16 +219,9 @@ export default function Cafeteria() {
     try {
       await CustomBaseUrl.delete(`/cafeteria/transactions/${id}`);
       toast.success('Transaction deleted');
-      fetchTransactions();
-      fetchStockItems();
-      if (selectedHistoryMember) {
-        setSelectedHistoryMember(prev => ({
-          ...prev,
-          history: prev.history.filter(tx => tx._id !== id)
-        }));
-      }
+      await Promise.all([fetchTransactions(), fetchStockItems(), fetchMemberBalance(recordForm.memberId)]);
     } catch (e) {
-      toast.error('Failed to delete transaction');
+      toast.error(e.response?.data?.message || 'Failed to delete transaction');
     }
   };
 
@@ -256,7 +265,7 @@ export default function Cafeteria() {
   }, []);
 
   const range = periodRange(period, custStart, custEnd);
-  const txInRange = transactions.filter((tx) => inRange(tx.transactionDate, range));
+  const txInRange = transactions.filter((tx) => inRange(tx.transactionDate, range)).sort(sortNewestFirst);
 
   const visibleTransactions = txInRange.filter((tx) => {
     const term = searchTerm.trim().toLowerCase();
@@ -274,13 +283,18 @@ export default function Cafeteria() {
     }
 
     if (!term) return true;
+    const itemNames = (tx.items || []).map(i => (i.itemName || '').toLowerCase()).join(' ');
+    const shortId = String(tx._id || '').slice(-6).toLowerCase();
     return (tx.memberName || '').toLowerCase().includes(term)
       || (tx.itemName || '').toLowerCase().includes(term)
+      || itemNames.includes(term)
+      || shortId.includes(term)
       || (tx.paymentStatus || '').toLowerCase().includes(term);
   });
 
   const memberBalanceMap = {};
   transactions.forEach(tx => {
+    if (tx.transactionType === 'admin' || tx.paymentStatus === 'Admin') return;
     const memId = tx.member?._id || tx.member;
     if (!memId) return;
     const memDoc = members.find(m => String(m._id) === String(memId));
@@ -300,11 +314,24 @@ export default function Cafeteria() {
     } else if (!memberBalanceMap[memId].profileImage && pImg) {
       memberBalanceMap[memId].profileImage = pImg;
     }
-    memberBalanceMap[memId].balance += (tx.paidAmount || 0) - (tx.previousBalanceUsed || 0) - (tx.totalAmount || 0);
-    memberBalanceMap[memId].unpaidBalance = Math.max(0, -memberBalanceMap[memId].balance);
-    memberBalanceMap[memId].extraBalance = Math.max(0, memberBalanceMap[memId].balance);
+    memberBalanceMap[memId].balance = round2(
+      memberBalanceMap[memId].balance + (tx.paidAmount || 0) - (tx.previousBalanceUsed || 0) - (tx.totalAmount || 0)
+    );
+    if (Math.abs(memberBalanceMap[memId].balance) < 0.01) {
+      memberBalanceMap[memId].balance = 0;
+    }
+    memberBalanceMap[memId].unpaidBalance = memberBalanceMap[memId].balance < -0.009 ? round2(-memberBalanceMap[memId].balance) : 0;
+    memberBalanceMap[memId].extraBalance = memberBalanceMap[memId].balance > 0.009 ? round2(memberBalanceMap[memId].balance) : 0;
     memberBalanceMap[memId].history.push(tx);
   });
+
+  Object.values(memberBalanceMap).forEach(m => {
+    m.history.sort(sortNewestFirst);
+  });
+
+  const activeHistoryMember = selectedHistoryMember
+    ? (memberBalanceMap[selectedHistoryMember.memberId] || null)
+    : null;
 
   const unpaidMembers = Object.values(memberBalanceMap).filter(m => m.unpaidBalance > 0);
   const extraMembers = Object.values(memberBalanceMap).filter(m => m.extraBalance > 0);
@@ -324,15 +351,19 @@ export default function Cafeteria() {
 
   const handleAddBillItem = () => {
     if (!recordForm.itemId) return toast.error('Select an item');
-    if (!recordForm.quantity || Number(recordForm.quantity) <= 0) return toast.error('Enter a valid quantity');
-    
-    if (selectedItem && Number(recordForm.quantity) > selectedItem.quantity) {
-      return toast.error(`Only ${selectedItem.quantity} ${selectedItem.unit || 'units'} available in stock`);
+    const qty = Number(recordForm.quantity);
+    if (!qty || Number.isNaN(qty) || qty <= 0) return toast.error('Enter a valid quantity');
+
+    const alreadyInBill = billItems
+      .filter(bi => String(bi.itemId) === String(selectedItem._id))
+      .reduce((s, bi) => s + Number(bi.quantity || 0), 0);
+
+    if (selectedItem && (alreadyInBill + qty) > selectedItem.quantity) {
+      return toast.error(`Only ${Math.max(0, selectedItem.quantity - alreadyInBill)} more ${selectedItem.unit || 'units'} of ${selectedItem.itemName} available in stock`);
     }
 
     const itemCost = Number(selectedItem.costPerUnit || 0);
-    const qty = Number(recordForm.quantity);
-    const amount = itemCost * qty;
+    const amount = round2(itemCost * qty);
 
     setBillItems(prev => [...prev, {
       itemId: selectedItem._id,
@@ -347,6 +378,7 @@ export default function Cafeteria() {
   };
 
   const saveTransaction = async () => {
+    if (savingTxRef.current || recordLoading) return;
     setFormError('');
     if (!isSelfMode && !recordForm.memberId) {
       setFormError('Please select a member');
@@ -361,6 +393,13 @@ export default function Cafeteria() {
       return;
     }
 
+    const dNow = new Date();
+    dNow.setMinutes(dNow.getMinutes() - dNow.getTimezoneOffset());
+    const todayLocalStr = dNow.toISOString().split('T')[0];
+    const txTimestampPayload = globalTxDate === todayLocalStr ? new Date().toISOString() : globalTxDate;
+    const clientRequestId = `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    savingTxRef.current = true;
     setRecordLoading(true);
     try {
       await CustomBaseUrl.post('/cafeteria/transactions', {
@@ -372,7 +411,8 @@ export default function Cafeteria() {
         })),
         paidAmount: isSelfMode ? 0 : Number(recordForm.paidAmount || 0),
         paymentMode: isSelfMode ? undefined : recordForm.paymentMode,
-        transactionDate: globalTxDate,
+        transactionDate: txTimestampPayload,
+        clientRequestId,
       });
 
       toast.success('Transaction saved successfully');
@@ -387,19 +427,27 @@ export default function Cafeteria() {
       console.error('Save transaction error:', err?.response || err);
       setFormError(err?.response?.data?.message || err.message || 'Failed to save transaction');
     } finally {
+      savingTxRef.current = false;
       setRecordLoading(false);
     }
   };
 
 
+  const memberTxInRange = txInRange.filter(t => t.transactionType !== 'admin');
+  const totalUnpaidAllTime = round2(unpaidMembers.reduce((s, m) => s + (m.unpaidBalance || 0), 0));
   const summary = {
     totalTransactions: txInRange.length,
-    paidCount: txInRange.filter(t => t.paymentStatus === "Paid").length,
-    unpaidCount: txInRange.filter(t => t.paymentStatus === "Unpaid").length,
-    totalAmount: txInRange.reduce((sum, t) => sum + (t.totalAmount || 0), 0),
-    totalCollected: txInRange.reduce((sum, t) => sum + (t.paidAmount || 0), 0),
-    totalPending: txInRange.reduce((sum, t) => sum + Math.max(0, (t.totalAmount || 0) - (t.paidAmount || 0)), 0),
-    totalExtraAmount: txInRange.reduce((sum, t) => sum + (t.extraAmount || 0), 0),
+    paidCount: memberTxInRange.filter(t => t.paymentStatus === "Paid").length,
+    partiallyPaidCount: memberTxInRange.filter(t => t.paymentStatus === "Partially Paid").length,
+    unpaidCount: memberTxInRange.filter(t => t.paymentStatus === "Unpaid").length,
+    totalAmount: round2(memberTxInRange.reduce((sum, t) => sum + (t.totalAmount || 0), 0)),
+    totalCollected: round2(
+      cafeteriaPayments.filter(p => inRange(p.date, range)).reduce((sum, p) => sum + (p.amount || 0), 0)
+    ),
+    totalPending: period === 'all'
+      ? totalUnpaidAllTime
+      : round2(memberTxInRange.reduce((sum, t) => sum + Math.max(0, (t.totalAmount || 0) - (t.paidAmount || 0)), 0)),
+    totalExtraAmount: round2(extraMembers.reduce((sum, m) => sum + (m.extraBalance || 0), 0)),
   };
 
   // ── Add Stock Item Form (inside Stock Management modal)
@@ -443,30 +491,49 @@ export default function Cafeteria() {
     const [refillQty, setRefillQty] = useState('');
     const [totalRefillCost, setTotalRefillCost] = useState('');
     const [loading, setLoading] = useState(false);
+    const savingRef = useRef(false);
 
     const save = async () => {
+      if (savingRef.current || loading) return;
+      const qtyNum = Number(form.quantity);
+      const costNum = Number(form.costPerUnit);
+      const threshNum = Number(form.lowStockThreshold || 0);
+      const rQty = refillQty !== '' ? Number(refillQty) : 0;
+      const rCost = totalRefillCost !== '' ? Number(totalRefillCost) : NaN;
+
+      if (!form.itemName?.trim()) return toast.error('Item name is required');
+      if (Number.isNaN(qtyNum) || qtyNum < 0) return toast.error('Quantity cannot be negative');
+      if (Number.isNaN(costNum) || costNum < 0) return toast.error('Price per unit cannot be negative');
+      if (Number.isNaN(threshNum) || threshNum < 0) return toast.error('Min stock level cannot be negative');
+      if (rQty < 0 || Number.isNaN(rQty)) return toast.error('Refill quantity cannot be negative');
+      if (rQty > 0 && (Number.isNaN(rCost) || rCost < 0)) {
+        return toast.error('Enter a valid Total Refill Amount (₹)');
+      }
+
+      savingRef.current = true;
       setLoading(true);
       try {
-        // Update basic fields
-        await CustomBaseUrl.put(`/cafeteria/stock/${stock._id}`, {
+        const putPayload = {
           itemName: form.itemName,
           unit: form.unit,
-          lowStockThreshold: Number(form.lowStockThreshold || 0),
-          quantity: Number(form.quantity),
-          costPerUnit: Number(form.costPerUnit),
-        });
-        // Refill if requested
-        if (refillQty && Number(refillQty) > 0) {
-          const payload = { quantity: Number(refillQty) };
-          if (totalRefillCost !== undefined && totalRefillCost !== '') {
-            payload.totalRefillAmount = Number(totalRefillCost);
-          }
-          await CustomBaseUrl.post(`/cafeteria/stock/${stock._id}/refill`, payload);
+          lowStockThreshold: threshNum,
+          costPerUnit: costNum,
+        };
+        if (qtyNum !== Number(stock.quantity)) {
+          putPayload.quantity = qtyNum;
+        }
+        await CustomBaseUrl.put(`/cafeteria/stock/${stock._id}`, putPayload);
+
+        if (rQty > 0) {
+          await CustomBaseUrl.post(`/cafeteria/stock/${stock._id}/refill`, {
+            quantity: rQty,
+            totalRefillAmount: rCost,
+          });
         }
         toast.success('Stock updated');
         onClose();
       } catch (e) { toast.error(e.response?.data?.message || 'Failed to update stock'); }
-      finally { setLoading(false); }
+      finally { savingRef.current = false; setLoading(false); }
     };
 
     return (
@@ -566,7 +633,7 @@ export default function Cafeteria() {
                       <p className="text-xs text-slate-500">{fmtDate(item.date)} at {fmtTime(item.date)}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-slate-700">Cost: {rupee(item.totalRefillAmount)}</p>
+                      <p className="text-sm font-bold text-slate-700">Cost: {rupee(item.totalRefillAmount ?? item.totalCost ?? 0)}</p>
                     </div>
                   </div>
                 ))}
@@ -592,12 +659,14 @@ export default function Cafeteria() {
     });
     const [loading, setLoading] = useState(false);
     const [errMsg, setErrMsg] = useState('');
+    const submittingRef = useRef(false);
 
-    const numAmount = Number(amount || 0);
-    const newRemaining = Math.max(0, currentBalance - numAmount);
+    const numAmount = round2(Number(amount || 0));
+    const newRemaining = round2(Math.max(0, currentBalance - numAmount));
 
     const handleUpdate = async (e) => {
       e.preventDefault();
+      if (submittingRef.current || loading) return;
       if (numAmount <= 0) {
         setErrMsg('Please enter a valid payment amount greater than ₹0');
         return;
@@ -607,13 +676,19 @@ export default function Cafeteria() {
         return;
       }
 
+      submittingRef.current = true;
       setLoading(true);
       setErrMsg('');
+      const dNow = new Date();
+      dNow.setMinutes(dNow.getMinutes() - dNow.getTimezoneOffset());
+      const todayLocalStr = dNow.toISOString().split('T')[0];
+      const payDatePayload = paymentDate === todayLocalStr ? new Date().toISOString() : paymentDate;
       try {
         await CustomBaseUrl.post(`/cafeteria/member-payment/${target.memberId}`, {
           amount: numAmount,
           paymentMode,
-          date: paymentDate,
+          date: payDatePayload,
+          clientRequestId: `pay_${target.memberId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         });
         toast.success(`₹${numAmount.toLocaleString('en-IN')} cafeteria payment recorded`);
         await onSave();
@@ -621,6 +696,7 @@ export default function Cafeteria() {
       } catch (err) {
         setErrMsg(err.response?.data?.message || err.message || 'Failed to record cafeteria payment');
       } finally {
+        submittingRef.current = false;
         setLoading(false);
       }
     };
@@ -772,84 +848,163 @@ export default function Cafeteria() {
 
   // ── Edit Record Modal
   const EditRecordModal = ({ record, onClose }) => {
+    const isAdminRec = record.transactionType === 'admin' || record.paymentStatus === 'Admin';
+    const initialItems = (Array.isArray(record.items) && record.items.length > 0)
+      ? record.items.map(it => {
+          const id = String(it.itemId?._id || it.itemId || '');
+          const origQty = Number(it.quantity || 1);
+          const unitPrice = origQty > 0 ? round2((it.amount || 0) / origQty) : 0;
+          return { itemId: id, itemName: it.itemName, quantity: String(origQty), origQty, unitPrice };
+        })
+      : (record.item
+        ? [{
+            itemId: String(record.item?._id || record.item),
+            itemName: record.itemName || record.item?.itemName || 'Item',
+            quantity: String(record.quantity || 1),
+            origQty: Number(record.quantity || 1),
+            unitPrice: (record.quantity || 1) > 0 ? round2((record.itemAmount ?? record.totalAmount ?? 0) / Number(record.quantity || 1)) : 0,
+          }]
+        : []);
+
+    const [editedItems, setEditedItems] = useState(initialItems);
     const [additionalPayment, setAdditionalPayment] = useState('');
     const [paymentMode, setPaymentMode] = useState('Cash');
+    const [paymentDate, setPaymentDate] = useState(() => {
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().split('T')[0];
+    });
     const [loading, setLoading] = useState(false);
+    const savingEditRef = useRef(false);
 
-    const total = record.totalAmount || 0;
-    const currentPaid = record.paidAmount || 0;
-    const currentRemaining = Math.max(0, total - currentPaid);
-    
-    const addedNum = Number(additionalPayment || 0);
-    const newPaid = currentPaid + addedNum;
-    const newRemaining = Math.max(0, total - newPaid);
-    const newExtra = Math.max(0, newPaid - total);
+    const total = isAdminRec ? 0 : round2(editedItems.reduce((s, it) => s + round2((Number(it.quantity) || 0) * it.unitPrice), 0));
+    const currentPaid = round2(record.paidAmount || 0);
+    const addedNum = round2(Number(additionalPayment || 0));
+    const newPaid = round2(currentPaid + addedNum);
+    const newRemaining = round2(Math.max(0, total - newPaid));
+    const newExtra = round2(Math.max(0, newPaid - total));
 
     const handleUpdate = async () => {
-      if (addedNum > 0 && !paymentMode) return toast.error('Select a payment mode');
+      if (savingEditRef.current || loading) return;
+      for (const it of editedItems) {
+        const q = Number(it.quantity);
+        if (!q || Number.isNaN(q) || q <= 0) {
+          return toast.error(`Enter a valid quantity (> 0) for ${it.itemName}`);
+        }
+        const stockDoc = stockItems.find(s => String(s._id) === String(it.itemId));
+        const delta = q - it.origQty;
+        if (stockDoc && delta > stockDoc.quantity) {
+          return toast.error(`Only ${stockDoc.quantity + it.origQty} ${stockDoc.unit || 'units'} of ${it.itemName} available`);
+        }
+      }
+      if (!isAdminRec && addedNum < 0) return toast.error('Payment amount cannot be negative');
+      if (!isAdminRec && addedNum > 0 && !paymentMode) return toast.error('Select a payment mode');
+
+      const dNow = new Date();
+      dNow.setMinutes(dNow.getMinutes() - dNow.getTimezoneOffset());
+      const todayLocalStr = dNow.toISOString().split('T')[0];
+      const payDatePayload = paymentDate === todayLocalStr ? new Date().toISOString() : paymentDate;
+
+      savingEditRef.current = true;
       setLoading(true);
       try {
         await CustomBaseUrl.put(`/cafeteria/transactions/${record._id}`, {
-          additionalPayment: addedNum,
-          paymentMode
+          items: editedItems.map(it => ({ itemId: it.itemId, quantity: Number(it.quantity) })),
+          ...(isAdminRec ? {} : { additionalPayment: addedNum, paymentMode, paymentDate: payDatePayload }),
         });
-        toast.success('Payment added successfully');
+        toast.success('Transaction updated successfully');
         onClose();
       } catch (err) {
-        toast.error(err.response?.data?.message || 'Failed to add payment');
+        toast.error(err.response?.data?.message || 'Failed to update transaction');
       } finally {
+        savingEditRef.current = false;
         setLoading(false);
       }
     };
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
-        <div className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 p-6 shadow-2xl">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6 overflow-y-auto">
+        <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-6 shadow-2xl my-auto">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold">Add Payment</h3>
+            <h3 className="text-lg font-bold">{isAdminRec ? 'Edit Consumption Record' : 'Edit / Add Payment'}</h3>
             <button onClick={onClose} className="text-slate-400 hover:text-slate-700"><X size={18} /></button>
           </div>
           <div className="space-y-4">
             <div>
-              <p className="text-sm font-semibold text-slate-700">{record.itemName}</p>
-              <p className="text-xs text-slate-500">Member: {record.memberName}</p>
+              <p className="text-sm font-semibold text-slate-800">{isAdminRec ? 'Admin Self Consumption' : record.memberName}</p>
+              <p className="text-xs text-slate-400">{fmtDate(record.transactionDate)} · {fmtTime(record.transactionDate)} · #{String(record._id).slice(-6).toUpperCase()}</p>
             </div>
-            <div className="bg-slate-50 p-3 rounded-2xl flex flex-col gap-1 text-sm text-slate-600">
-              <div className="flex justify-between"><span>Total Bill:</span> <span>{rupee(total)}</span></div>
-              <div className="flex justify-between"><span>Paid from Previous Balance:</span> <span>{rupee(record.previousBalanceUsed || 0)}</span></div>
-              <div className="flex justify-between"><span>New Amount Paid:</span> <span>{rupee(record.newPaymentAmount !== undefined ? record.newPaymentAmount : (currentPaid - (record.previousBalanceUsed || 0)))}</span></div>
-              <div className="flex justify-between font-bold text-slate-900 mt-1 pt-1 border-t border-slate-200"><span>Total Paid:</span> <span>{rupee(currentPaid)}</span></div>
-              <div className="flex justify-between font-bold text-slate-900">
-                <span>Remaining:</span> 
-                <span className={currentRemaining > 0 ? "text-rose-600" : ""}>{currentRemaining > 0 ? rupee(currentRemaining) : '—'}</span>
-              </div>
-            </div>
-            <div>
-              <label className="text-sm text-slate-600 block mb-1">Additional Payment Amount (₹)</label>
-              <input type="number" value={additionalPayment} onChange={e => setAdditionalPayment(e.target.value)} className="w-full rounded-2xl border border-slate-200 px-4 py-2 outline-none focus:border-slate-300" placeholder="0" />
-            </div>
-            {addedNum > 0 && (
-              <div>
-                <label className="text-sm text-slate-600 block mb-1">Payment Mode</label>
-                <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-slate-300">
-                  <option value="Cash">Cash</option>
-                  <option value="GPay">GPay</option>
-                </select>
+
+            {editedItems.length > 0 && (
+              <div className="space-y-2 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Items & Quantities</p>
+                {editedItems.map((it, idx) => (
+                  <div key={idx} className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-100">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-800 truncate">{it.itemName}</p>
+                      {!isAdminRec && <p className="text-[11px] text-slate-400">{rupee(it.unitPrice)} / unit</p>}
+                    </div>
+                    <input
+                      type="number"
+                      min="1"
+                      value={it.quantity}
+                      onChange={e => setEditedItems(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, quantity: e.target.value } : row))}
+                      className="w-20 rounded-xl border border-slate-200 px-2.5 py-1.5 text-sm font-bold text-slate-800 text-center outline-none focus:border-slate-400"
+                    />
+                    {!isAdminRec && (
+                      <span className="text-sm font-bold text-slate-700 w-16 text-right">{rupee((Number(it.quantity) || 0) * it.unitPrice)}</span>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
-            <div className="bg-emerald-50 p-3 rounded-2xl flex flex-col gap-1 text-sm text-slate-600 border border-emerald-100">
-              <div className="flex justify-between">
-                <span>New Remaining:</span> 
-                <span className="font-bold text-rose-600">{newRemaining > 0 ? rupee(newRemaining) : '—'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>New Extra/Credit:</span> 
-                <span className="font-bold text-emerald-600">{newExtra > 0 ? `+ ${rupee(newExtra)}` : '—'}</span>
-              </div>
-            </div>
+
+            {!isAdminRec && (
+              <>
+                <div className="bg-slate-50 p-3 rounded-2xl flex flex-col gap-1 text-sm text-slate-600">
+                  <div className="flex justify-between"><span>Total Bill:</span> <span className="font-bold text-slate-800">{rupee(total)}</span></div>
+                  <div className="flex justify-between"><span>Paid from Previous Balance:</span> <span>{rupee(record.previousBalanceUsed || 0)}</span></div>
+                  <div className="flex justify-between"><span>Direct Cash/GPay Paid:</span> <span>{rupee(record.newPaymentAmount !== undefined ? record.newPaymentAmount : Math.max(0, currentPaid - (record.previousBalanceUsed || 0)))}</span></div>
+                  {(record.settledByLater || 0) > 0 && (
+                    <div className="flex justify-between"><span>Settled by Later Payment:</span> <span>{rupee(record.settledByLater)}</span></div>
+                  )}
+                  <div className="flex justify-between font-bold text-slate-900 mt-1 pt-1 border-t border-slate-200"><span>Total Covered:</span> <span>{rupee(currentPaid)}</span></div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 block mb-1">Additional Payment (₹)</label>
+                    <input type="number" min="0" value={additionalPayment} onChange={e => setAdditionalPayment(e.target.value)} className="w-full rounded-2xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-300" placeholder="0" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 block mb-1">Payment Date</label>
+                    <input type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full rounded-2xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-300" />
+                  </div>
+                </div>
+                {addedNum > 0 && (
+                  <div>
+                    <label className="text-xs font-bold text-slate-600 block mb-1">Payment Mode</label>
+                    <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-slate-300">
+                      <option value="Cash">Cash</option>
+                      <option value="GPay">GPay</option>
+                    </select>
+                  </div>
+                )}
+                <div className="bg-emerald-50 p-3 rounded-2xl flex flex-col gap-1 text-sm text-slate-600 border border-emerald-100">
+                  <div className="flex justify-between">
+                    <span>New Remaining:</span>
+                    <span className="font-bold text-rose-600">{newRemaining > 0 ? rupee(newRemaining) : '—'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>New Extra/Credit:</span>
+                    <span className="font-bold text-emerald-600">{newExtra > 0 ? `+ ${rupee(newExtra)}` : '—'}</span>
+                  </div>
+                </div>
+              </>
+            )}
+
             <div className="flex justify-end gap-2 mt-2">
               <button onClick={onClose} className="rounded-2xl border border-slate-200 px-4 py-2 text-sm text-slate-700">Cancel</button>
-              <button onClick={handleUpdate} disabled={loading} className="rounded-2xl bg-slate-900 px-4 py-2 text-sm text-white">{loading ? 'Saving...' : 'Save Payment'}</button>
+              <button onClick={handleUpdate} disabled={loading} className="rounded-2xl bg-slate-900 px-4 py-2 text-sm text-white">{loading ? 'Saving...' : 'Save Changes'}</button>
             </div>
           </div>
         </div>
@@ -964,7 +1119,7 @@ export default function Cafeteria() {
           </div>
 
           <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <p className="text-sm text-slate-500">Showing {visibleTransactions.length} records</p>
+            <p className="text-sm text-slate-500">Showing {listToPaginate.length} records</p>
             <div className="relative w-full md:w-[320px]">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input type="text" value={searchTerm} placeholder="Search member, item or status…"
@@ -1056,9 +1211,17 @@ export default function Cafeteria() {
                   {visibleTransactions.length === 0 ? (
                     <tr><td colSpan="11" className="py-12 text-center text-slate-400">No transactions found for this filter.</td></tr>
                   ) : paginatedList.map((tx) => {
-                    const remaining = Math.max(0, tx.totalAmount - tx.paidAmount);
-                    const extra = Math.max(0, tx.paidAmount - tx.totalAmount);
+                    const remaining = round2(Math.max(0, (tx.totalAmount || 0) - (tx.paidAmount || 0)));
+                    const extra = round2(tx.extraAmount !== undefined ? tx.extraAmount : Math.max(0, (tx.paidAmount || 0) - (tx.totalAmount || 0)));
                     const isAdmin = tx.transactionType === 'admin' || tx.paymentStatus === 'Admin';
+                    const statusBadgeClass = isAdmin
+                      ? 'bg-indigo-100 text-indigo-700'
+                      : tx.paymentStatus === 'Paid'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : tx.paymentStatus === 'Partially Paid'
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-rose-100 text-rose-700';
+                    const directPaid = tx.newPaymentAmount !== undefined ? tx.newPaymentAmount : Math.max(0, (tx.paidAmount || 0) - (tx.previousBalanceUsed || 0));
                     return (
                     <tr key={tx._id} className="bg-slate-50">
                       <td className="py-3 pr-3 pl-3 rounded-l-2xl font-semibold text-slate-800 align-top">
@@ -1086,7 +1249,10 @@ export default function Cafeteria() {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 pr-3 text-slate-500 align-top whitespace-nowrap">{fmtDate(tx.transactionDate)}</td>
+                      <td className="py-3 pr-3 text-slate-500 align-top whitespace-nowrap">
+                        <div>{fmtDate(tx.transactionDate)}</div>
+                        <div className="text-[10px] text-slate-400">{fmtTime(tx.transactionDate)} · #{String(tx._id).slice(-6).toUpperCase()}</div>
+                      </td>
                       <td className="py-3 pr-3 text-slate-600 align-top">
                         {tx.items && tx.items.length > 0 
                           ? tx.items.map((i, idx) => <div key={idx} className="whitespace-nowrap">{i.itemName}</div>)
@@ -1104,20 +1270,30 @@ export default function Cafeteria() {
                             {isAdmin ? '—' : (tx.paidAmount === 0 ? '—' : rupee(tx.paidAmount))}
                             {!isAdmin && tx.previousBalanceUsed > 0 && (
                               <span className="block text-[10px] text-emerald-600 font-semibold mt-0.5 whitespace-nowrap">
-                                (from balance)
+                                ({rupee(tx.previousBalanceUsed)} from balance)
+                              </span>
+                            )}
+                            {!isAdmin && (tx.appliedToPriorDues || 0) > 0 && (
+                              <span className="block text-[10px] text-slate-500 font-medium mt-0.5 whitespace-nowrap">
+                                ({rupee(tx.newPaymentAmount)} paid · {rupee(tx.appliedToPriorDues)} cleared dues)
+                              </span>
+                            )}
+                            {!isAdmin && (tx.settledByLater || 0) > 0 && (
+                              <span className="block text-[10px] text-slate-500 font-medium mt-0.5 whitespace-nowrap">
+                                ({rupee(tx.settledByLater)} settled later)
                               </span>
                             )}
                           </td>
                           <td className={`py-3 pr-3 align-top ${remaining > 0 ? 'text-rose-600 font-semibold' : 'text-slate-600'}`}>{isAdmin ? '—' : (remaining === 0 ? '—' : rupee(remaining))}</td>
                           <td className={`py-3 pr-3 align-top ${extra > 0 ? 'text-amber-500 font-semibold' : 'text-slate-600'}`}>{isAdmin ? '—' : (extra === 0 ? '—' : rupee(extra))}</td>
                           <td className="py-3 pr-3 align-top">
-                            <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold ${isAdmin ? 'bg-indigo-100 text-indigo-700' : (tx.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')}`}>{isAdmin ? 'Admin / Self' : tx.paymentStatus}</span>
+                            <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap ${statusBadgeClass}`}>{isAdmin ? 'Admin / Self' : tx.paymentStatus}</span>
                           </td>
-                          <td className="py-3 pr-3 text-slate-500 align-top">{isAdmin || !((tx.newPaymentAmount !== undefined ? tx.newPaymentAmount : (tx.paidAmount - (tx.previousBalanceUsed || 0))) > 0) ? '—' : (tx.paymentMode || '—')}</td>
+                          <td className="py-3 pr-3 text-slate-500 align-top">{isAdmin || !(directPaid > 0) ? '—' : (tx.paymentMode || '—')}</td>
                         </>
                       )}
                       <td className="py-3 rounded-r-2xl align-top">
-                        {!isAdmin && <button onClick={() => setEditingRecord(tx)} className="text-slate-400 hover:text-slate-900 transition p-1 mr-1" title="Add Payment"><Edit size={16}/></button>}
+                        <button onClick={() => setEditingRecord(tx)} className="text-slate-400 hover:text-slate-900 transition p-1 mr-1" title={isAdmin ? "Edit Quantity" : "Edit / Add Payment"}><Edit size={16}/></button>
                         <button onClick={() => handleDeleteTransaction(tx._id)} className="text-slate-400 hover:text-rose-600 transition p-1" title="Delete"><Trash2 size={16}/></button>
                       </td>
                     </tr>
@@ -1161,18 +1337,19 @@ export default function Cafeteria() {
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-sm font-semibold">Current Stock Items</p>
                   <div className="flex items-center gap-2">
-                    <input aria-label="Search Stock" name="searchStock" placeholder="Search" className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" onChange={(e) => {/* no-op for now */ }} />
+                    <input aria-label="Search Stock" name="searchStock" placeholder="Search stock item…" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" />
                   </div>
                 </div>
                 {stockLoading ? <div className="text-center py-8 text-slate-400">Loading...</div> : (
                   <div className="grid gap-3">
-                    {stockItems.length === 0 ? <div className="text-slate-400">No stock items found.</div> : stockItems.map(it => {
+                    {stockItems.filter(it => !stockSearch.trim() || it.itemName?.toLowerCase().includes(stockSearch.trim().toLowerCase())).length === 0 ? <div className="text-slate-400">No stock items found.</div> : stockItems.filter(it => !stockSearch.trim() || it.itemName?.toLowerCase().includes(stockSearch.trim().toLowerCase())).map(it => {
                       const status = it.quantity <= 0 ? 'Out of Stock' : (it.quantity <= it.lowStockThreshold ? 'Low Stock' : 'Normal');
+                      const stockValue = round2((it.quantity || 0) * (it.costPerUnit || 0));
                       return (
                         <div key={it._id} className="rounded-xl border border-slate-100 p-3 flex items-center justify-between">
                           <div>
                             <p className="font-semibold text-slate-900">{it.itemName} <span className="text-xs text-slate-500">· {it.unit}</span></p>
-                            <p className="text-sm text-slate-600">Qty: <strong>{it.quantity}</strong> · Min: {it.lowStockThreshold}</p>
+                            <p className="text-sm text-slate-600">Qty: <strong>{it.quantity}</strong> · Min: {it.lowStockThreshold} · Price: {rupee(it.costPerUnit || 0)} · Value: <strong>{rupee(stockValue)}</strong></p>
                           </div>
                           <div className="flex items-center gap-3">
                             <span className={`px-2 py-1 rounded-full text-xs ${status === 'Normal' ? 'bg-emerald-100 text-emerald-700' : status === 'Low Stock' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}`}>{status}</span>
@@ -1340,8 +1517,8 @@ export default function Cafeteria() {
                       {billItems.length > 0 && (
                         <div>
                           <span className="text-sm font-semibold text-slate-700">Status</span>
-                          <p className={`mt-2 text-sm font-black ${resultingBalance < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                            {resultingBalance < 0 ? 'Unpaid' : resultingBalance > 0 ? 'Extra Amount' : 'Paid'}
+                          <p className={`mt-2 text-sm font-black ${previewStatus === 'Unpaid' ? 'text-rose-600' : previewStatus === 'Partially Paid' ? 'text-amber-600' : 'text-emerald-600'}`}>
+                            {previewStatus}
                           </p>
                         </div>
                       )}
@@ -1386,44 +1563,44 @@ export default function Cafeteria() {
         </div>
       )}
 
-      {selectedHistoryMember && (
+      {activeHistoryMember && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6 sm:p-6 overflow-y-auto">
           <div className="relative w-full max-w-4xl rounded-3xl bg-white border border-slate-200 shadow-2xl my-auto flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5 rounded-t-3xl bg-slate-50/80 backdrop-blur-sm">
               <div className="flex items-center gap-3">
-                {selectedHistoryMember.profileImage ? (
+                {activeHistoryMember.profileImage ? (
                   <img
-                    src={selectedHistoryMember.profileImage}
-                    alt={selectedHistoryMember.memberName}
-                    onClick={() => openImagePreview(selectedHistoryMember.profileImage, selectedHistoryMember.memberName)}
+                    src={activeHistoryMember.profileImage}
+                    alt={activeHistoryMember.memberName}
+                    onClick={() => openImagePreview(activeHistoryMember.profileImage, activeHistoryMember.memberName)}
                     className="w-11 h-11 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-emerald-400 transition flex-shrink-0"
                     title="Click to view full photo"
                   />
                 ) : (
                   <div className="w-11 h-11 rounded-full bg-slate-200 flex items-center justify-center text-sm font-bold text-slate-600 flex-shrink-0">
-                    {selectedHistoryMember.memberName ? selectedHistoryMember.memberName.charAt(0).toUpperCase() : '?'}
+                    {activeHistoryMember.memberName ? activeHistoryMember.memberName.charAt(0).toUpperCase() : '?'}
                   </div>
                 )}
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">{selectedHistoryMember.memberName}</h2>
+                  <h2 className="text-xl font-bold text-slate-900">{activeHistoryMember.memberName}</h2>
                   <p className="text-sm text-slate-500 mt-0.5">Detailed cafeteria transaction history</p>
                 </div>
               </div>
               <div className="flex items-center gap-5">
                 <div className="text-right">
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Current Balance</p>
-                  <p className={`text-xl font-black ${selectedHistoryMember.balance < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                    {selectedHistoryMember.balance < 0 ? `- ${rupee(Math.abs(selectedHistoryMember.balance))}` : selectedHistoryMember.balance > 0 ? `+ ${rupee(selectedHistoryMember.balance)}` : '₹0'}
+                  <p className={`text-xl font-black ${activeHistoryMember.balance < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {activeHistoryMember.balance < 0 ? `- ${rupee(Math.abs(activeHistoryMember.balance))}` : activeHistoryMember.balance > 0 ? `+ ${rupee(activeHistoryMember.balance)}` : '₹0'}
                   </p>
                 </div>
-                {selectedHistoryMember.balance < 0 && (
+                {activeHistoryMember.balance < 0 && (
                   <button
                     onClick={() => {
                       setQuickUpdateCafeteriaTarget({
-                        memberId: selectedHistoryMember.memberId,
-                        memberName: selectedHistoryMember.memberName,
-                        unpaidBalance: Math.abs(selectedHistoryMember.balance),
-                        profileImage: selectedHistoryMember.profileImage,
+                        memberId: activeHistoryMember.memberId,
+                        memberName: activeHistoryMember.memberName,
+                        unpaidBalance: Math.abs(activeHistoryMember.balance),
+                        profileImage: activeHistoryMember.profileImage,
                       });
                     }}
                     className="p-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition flex items-center justify-center shadow-sm cursor-pointer"
@@ -1448,16 +1625,27 @@ export default function Cafeteria() {
                     <th className="pb-2 pr-3">Qty</th>
                     <th className="pb-2 pr-3">Total Cost</th>
                     <th className="pb-2 pr-3">Paid</th>
-                    <th className="pb-2 pr-3">Balance</th>
+                    <th className="pb-2 pr-3">Remaining Due</th>
                     <th className="pb-2 pr-3">Extra Generated</th>
                     <th className="pb-2 pr-3">Status</th>
                     <th className="pb-2">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedHistoryMember.history.sort((a, b) => new Date(b.transactionDate) - new Date(a.transactionDate)).map((tx) => (
+                  {[...activeHistoryMember.history].sort(sortNewestFirst).map((tx) => {
+                    const txRemaining = round2(Math.max(0, (tx.totalAmount || 0) - (tx.paidAmount || 0)));
+                    const txExtra = round2(tx.extraAmount || 0);
+                    const badgeCls = tx.paymentStatus === 'Paid'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : tx.paymentStatus === 'Partially Paid'
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-rose-100 text-rose-700';
+                    return (
                     <tr key={tx._id} className="bg-slate-50">
-                      <td className="py-3 pr-3 pl-3 rounded-l-xl text-slate-500 align-top">{fmtDate(tx.transactionDate)}</td>
+                      <td className="py-3 pr-3 pl-3 rounded-l-xl text-slate-500 align-top whitespace-nowrap">
+                        <div>{fmtDate(tx.transactionDate)}</div>
+                        <div className="text-[10px] text-slate-400">{fmtTime(tx.transactionDate)} · #{String(tx._id).slice(-6).toUpperCase()}</div>
+                      </td>
                       <td className="py-3 pr-3 font-medium text-slate-700 align-top">
                         {tx.items && tx.items.length > 0 
                           ? tx.items.map((i, idx) => <div key={idx} className="whitespace-nowrap">{i.itemName}</div>)
@@ -1470,18 +1658,18 @@ export default function Cafeteria() {
                       </td>
                       <td className="py-3 pr-3 text-slate-600 align-top">{rupee(tx.totalAmount)}</td>
                       <td className="py-3 pr-3 text-emerald-600 font-medium align-top">{rupee(tx.paidAmount)}</td>
-                      <td className={`py-3 pr-3 font-medium align-top ${(tx.resultingBalance ?? ((tx.paidAmount || 0) - (tx.totalAmount || 0))) < 0 ? 'text-rose-600' : 'text-slate-600'}`}>
-                        {(tx.resultingBalance ?? ((tx.paidAmount || 0) - (tx.totalAmount || 0))) < 0 ? `- ${rupee(Math.abs(tx.resultingBalance ?? ((tx.paidAmount || 0) - (tx.totalAmount || 0))))}` : '₹0'}
+                      <td className={`py-3 pr-3 font-medium align-top ${txRemaining > 0 ? 'text-rose-600' : 'text-slate-600'}`}>
+                        {txRemaining > 0 ? `- ${rupee(txRemaining)}` : '₹0'}
                       </td>
-                      <td className={`py-3 pr-3 font-medium align-top ${(tx.resultingBalance ?? ((tx.paidAmount || 0) - (tx.totalAmount || 0))) > 0 ? 'text-emerald-600' : 'text-slate-600'}`}>
-                        {(tx.resultingBalance ?? ((tx.paidAmount || 0) - (tx.totalAmount || 0))) > 0 ? `+ ${rupee(tx.resultingBalance ?? 0)}` : '₹0'}
+                      <td className={`py-3 pr-3 font-medium align-top ${txExtra > 0 ? 'text-emerald-600' : 'text-slate-600'}`}>
+                        {txExtra > 0 ? `+ ${rupee(txExtra)}` : '₹0'}
                       </td>
                       <td className="py-3 align-top">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${tx.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{tx.paymentStatus}</span>
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold whitespace-nowrap ${badgeCls}`}>{tx.paymentStatus}</span>
                       </td>
                       <td className="py-3 rounded-r-xl align-top">
                         <button 
-                          onClick={() => { setSelectedHistoryMember(null); setEditingRecord(tx); }} 
+                          onClick={() => { setEditingRecord(tx); }} 
                           className="text-slate-400 hover:text-slate-900 transition p-1" 
                           title="Edit Record"
                         >
@@ -1489,7 +1677,8 @@ export default function Cafeteria() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
