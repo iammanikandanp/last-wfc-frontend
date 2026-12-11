@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const rupee  = n => '₹' + Number(n || 0).toLocaleString('en-IN');
@@ -372,10 +373,7 @@ export default function Reports() {
   // ─── Loading / Error ────────────────────────────────────────────────────────
   if (loading) return (
     <div className="min-h-screen bg-slate-300 "><Navbar />
-      <div className="flex flex-col items-center justify-center py-36 gap-4 text-slate-400">
-        <div className="w-10 h-10 border-4 border-slate-200 border-t-red-500 rounded-full animate-spin" />
-        <p className="text-sm font-semibold">Loading report data…</p>
-      </div>
+      <WfcSectionLoader size="lg" label="Loading report data…" className="py-36" />
     </div>
   );
 

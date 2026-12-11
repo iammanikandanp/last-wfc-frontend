@@ -1,32 +1,34 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { useEffect, useState } from "react";
-
-// Pages
-import Login from "./pages/Login";
-import UserRegister from "./pages/Register";
-import AdminRegister from "./compontes/Register";
-import Dashboard from "./pages/Dashboard";
-import Members from "./pages/Members";
-import AddMember from "./pages/AddMember";
-import MemberProfile from "./pages/MemberProfile";
-import Payments from "./pages/Payments";
-import AddPayment from "./pages/AddPayment";
-import Attendance from "./pages/Attendance";
-import DietPlans from "./pages/DietPlans";
-import AddDietPlan from "./pages/AddDietPlan";
-
-import RecycleBin from "./pages/RecycleBin";
-import Training from "./pages/Training";
-import AddTrainer from "./pages/AddTrainer";
-import Reports from "./pages/Reports";
-import Expenses from "./pages/Expenses";
-import Cafeteria from "./pages/Cafeteria";
-import About from "./pages/About";
-import Leads from "./pages/Leads";
-import ForgotPassword from "./pages/ForgotPassword";
-import DietLog from "./pages/DietLog";
-import Profile from "./pages/Profile";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { ImagePreviewProvider } from "./context/ImagePreviewContext";
+import { LoadingProvider } from "./context/LoadingContext";
+import { WfcPageLoader } from "./components/WfcLoader";
+
+// Pages (lazy loaded for route-level branded loading transitions)
+const Login = lazy(() => import("./pages/Login"));
+const UserRegister = lazy(() => import("./pages/Register"));
+const AdminRegister = lazy(() => import("./compontes/Register"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Members = lazy(() => import("./pages/Members"));
+const AddMember = lazy(() => import("./pages/AddMember"));
+const MemberProfile = lazy(() => import("./pages/MemberProfile"));
+const Payments = lazy(() => import("./pages/Payments"));
+const AddPayment = lazy(() => import("./pages/AddPayment"));
+const Attendance = lazy(() => import("./pages/Attendance"));
+const DietPlans = lazy(() => import("./pages/DietPlans"));
+const AddDietPlan = lazy(() => import("./pages/AddDietPlan"));
+
+const RecycleBin = lazy(() => import("./pages/RecycleBin"));
+const Training = lazy(() => import("./pages/Training"));
+const AddTrainer = lazy(() => import("./pages/AddTrainer"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Expenses = lazy(() => import("./pages/Expenses"));
+const Cafeteria = lazy(() => import("./pages/Cafeteria"));
+const About = lazy(() => import("./pages/About"));
+const Leads = lazy(() => import("./pages/Leads"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const DietLog = lazy(() => import("./pages/DietLog"));
+const Profile = lazy(() => import("./pages/Profile"));
 
 // Resets scroll position on every route change so navigating never
 // leaves the new page mid-scroll under the fixed navbar.
@@ -79,9 +81,11 @@ function App() {
 
   return (
     <Router>
-      <ImagePreviewProvider>
-        <ScrollToTop />
-        <Routes>
+      <LoadingProvider>
+        <ImagePreviewProvider>
+          <ScrollToTop />
+          <Suspense fallback={<WfcPageLoader />}>
+            <Routes>
         {/* Auth Routes */}
         <Route path="/login"           element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -135,8 +139,10 @@ function App() {
         {/* Default Route */}
         <Route path="/" element={<Navigate to={isAuthenticated ? "/dashboard" : "/login"} />} />
         <Route path="*" element={<Navigate to={isAuthenticated ? "/dashboard" : "/login"} />} />
-      </Routes>
-      </ImagePreviewProvider>
+            </Routes>
+          </Suspense>
+        </ImagePreviewProvider>
+      </LoadingProvider>
     </Router>
   );
 }

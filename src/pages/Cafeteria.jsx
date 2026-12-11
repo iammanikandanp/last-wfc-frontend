@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar';
 import toast from 'react-hot-toast';
 import { Plus, Search, Box, Coffee, X, Filter, Calendar, Trash2, Edit, ChevronLeft, ChevronRight, CreditCard, DollarSign, Wallet } from 'lucide-react';
 import { useImagePreview } from '../context/ImagePreviewContext';
+import { WfcSectionLoader } from '../components/WfcLoader';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const rupee = (value) => '₹' + Number(round2(value) || 0).toLocaleString('en-IN');
@@ -105,6 +106,7 @@ const Pagination = ({ page, totalPages, filtered: filteredCount, onPage }) => {
 export default function Cafeteria() {
 
   const [transactions, setTransactions] = useState([]);
+  const [txLoading, setTxLoading] = useState(true);
   const [cafeteriaPayments, setCafeteriaPayments] = useState([]);
   const [members, setMembers] = useState([]);
   const [activeTab, setActiveTab] = useState('All');
@@ -194,12 +196,15 @@ export default function Cafeteria() {
   };
 
   const fetchTransactions = async () => {
+    setTxLoading(true);
     try {
       const res = await CustomBaseUrl.get(`/cafeteria/transactions`);
       const list = (res.data?.data || []).slice().sort(sortNewestFirst);
       setTransactions(list);
       setCafeteriaPayments(res.data?.payments || []);
     } catch {
+    } finally {
+      setTxLoading(false);
     }
   };
 
@@ -621,7 +626,7 @@ export default function Cafeteria() {
           </div>
           <div className="flex-1 overflow-y-auto pr-2">
             {loading ? (
-              <p className="text-center text-slate-500 py-8">Loading history...</p>
+              <WfcSectionLoader label="Loading refill history…" className="py-10" />
             ) : refillHistory.length === 0 ? (
               <p className="text-center text-slate-500 py-8">No refill history found for this item.</p>
             ) : (
@@ -1131,7 +1136,9 @@ export default function Cafeteria() {
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            {activeTab === 'Unpaid' || activeTab === 'Extra' ? (
+            {txLoading ? (
+              <WfcSectionLoader label="Loading cafeteria records…" className="py-12" />
+            ) : activeTab === 'Unpaid' || activeTab === 'Extra' ? (
               <table className="w-full text-sm text-left border-separate border-spacing-y-3 min-w-[600px]">
                 <thead>
                   <tr className="text-[11px] uppercase tracking-[0.24em] text-slate-400">
@@ -1340,7 +1347,7 @@ export default function Cafeteria() {
                     <input aria-label="Search Stock" name="searchStock" placeholder="Search stock item…" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" />
                   </div>
                 </div>
-                {stockLoading ? <div className="text-center py-8 text-slate-400">Loading...</div> : (
+                {stockLoading ? <WfcSectionLoader label="Loading stock items…" className="py-8" /> : (
                   <div className="grid gap-3">
                     {stockItems.filter(it => !stockSearch.trim() || it.itemName?.toLowerCase().includes(stockSearch.trim().toLowerCase())).length === 0 ? <div className="text-slate-400">No stock items found.</div> : stockItems.filter(it => !stockSearch.trim() || it.itemName?.toLowerCase().includes(stockSearch.trim().toLowerCase())).map(it => {
                       const status = it.quantity <= 0 ? 'Out of Stock' : (it.quantity <= it.lowStockThreshold ? 'Low Stock' : 'Normal');

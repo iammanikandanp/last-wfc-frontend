@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Dumbbell, Plus, Edit, Trash2 } from 'lucide-react';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import { useNavigate } from 'react-router-dom';
 
 const Training = () => {
@@ -66,7 +67,9 @@ const Training = () => {
 
           {/* Trainers Grid */}
           {loading ? (
-            <div className='text-center py-12'>Loading trainers...</div>
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
+              <WfcSectionLoader label="Loading trainers…" className="py-10" />
+            </div>
           ) : (
             <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'>
               {trainers.map((trainer) => (

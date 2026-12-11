@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CustomBaseUrl, { PUBLIC_SERVER_URL } from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import {
   CreditCard, Plus, Search, X, Filter, Mail, CheckCircle,
   AlertCircle, Clock, ChevronLeft, ChevronRight, Download,
@@ -1463,9 +1464,8 @@ const Payments = () => {
         )}
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center">
-            <RefreshCw size={24} className="animate-spin text-slate-300 mx-auto mb-2"/>
-            <p className="text-xs text-slate-400">Loading payments…</p>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
+            <WfcSectionLoader label="Loading payments…" className="py-10"/>
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

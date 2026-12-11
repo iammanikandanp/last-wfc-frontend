@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import { isMemberBlocked } from '../utils/memberStatus';
 import {
   Plus, Search, X, User,
@@ -543,17 +544,8 @@ const Members = () => {
         </div>
 
         {loading ? (
-          <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl p-4 flex items-center gap-4 animate-pulse">
-                <div className="w-12 h-12 rounded-full bg-slate-200" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-3.5 bg-slate-200 rounded w-1/3" />
-                  <div className="h-3 bg-slate-100 rounded w-1/4" />
-                </div>
-                <div className="h-6 w-16 bg-slate-100 rounded-full" />
-              </div>
-            ))}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
+            <WfcSectionLoader label="Loading members…" />
           </div>
         ) : displayedMembers.length === 0 ? (
           <div className="text-center py-16 text-slate-400">

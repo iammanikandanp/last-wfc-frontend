@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import toast from 'react-hot-toast';
 import {
   Plus, Tag, Trash2, Pencil, X, ChevronLeft, ChevronRight,
@@ -872,7 +873,7 @@ export default function Expenses() {
             {/* Table */}
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
               {expLoading
-                ? <div className="flex items-center justify-center py-16 text-slate-400"><RefreshCw size={20} className="animate-spin mr-2"/> Loading…</div>
+                ? <WfcSectionLoader label="Loading expenses…" className="py-14" />
                 : expRows.length === 0
                   ? <div className="text-center py-14 text-slate-400"><Receipt size={36} className="mx-auto mb-2 opacity-30"/><p className="text-sm font-medium">No expenses found</p><p className="text-xs mt-0.5">Try a different period or clear filters</p></div>
                   : (
@@ -1022,7 +1023,7 @@ export default function Expenses() {
             {/* Table */}
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
               {incLoading
-                ? <div className="flex items-center justify-center py-16 text-slate-400"><RefreshCw size={20} className="animate-spin mr-2"/> Loading…</div>
+                ? <WfcSectionLoader label="Loading income…" className="py-14" />
                 : incRows.length === 0
                   ? <div className="text-center py-14 text-slate-400"><TrendingUp size={36} className="mx-auto mb-2 opacity-30"/><p className="text-sm font-medium">No income records found</p></div>
                   : (

@@ -14,3 +14,30 @@ html::-webkit-scrollbar,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes wfc-ring-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wfc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.wfc-ring-spin {
+  animation: wfc-ring-spin 0.9s linear infinite;
+  will-change: transform;
+}
+
+.wfc-fade-in {
+  animation: wfc-fade-in 180ms ease-out forwards;
+}

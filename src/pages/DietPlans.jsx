@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import {
   Plus, Search, X, Flame, Droplets, Target,
   Apple, Trash2, Edit3, ChevronLeft, ChevronRight,
@@ -278,8 +279,8 @@ const MemberDietPage = ({ userObj }) => {
 
         {/* Loading */}
         {loading ? (
-          <div className="space-y-3">
-            {[...Array(3)].map((_, i) => <div key={i} className="h-20 bg-white rounded-2xl animate-pulse border border-slate-100"/>)}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
+            <WfcSectionLoader label="Loading diet plan…" className="py-10" />
           </div>
 
         ) : notLinked ? (
@@ -526,15 +527,8 @@ const AdminDietPage = () => {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl p-5 animate-pulse h-64">
-                <div className="h-4 bg-slate-200 rounded w-1/2 mb-3" />
-                <div className="h-3 bg-slate-100 rounded w-1/3 mb-6" />
-                <div className="h-16 bg-slate-100 rounded mb-3" />
-                <div className="h-10 bg-slate-100 rounded" />
-              </div>
-            ))}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10">
+            <WfcSectionLoader label="Loading diet plans…" className="py-12" />
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-20 text-slate-400">

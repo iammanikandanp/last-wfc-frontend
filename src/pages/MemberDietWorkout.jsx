@@ -8,6 +8,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import CustomBaseUrl from "../hooks/CustomBaseUrl";
+import { WfcSectionLoader } from "../components/WfcLoader";
 import {
   Apple, Dumbbell, Upload, RefreshCw, Edit3, Save, X,
   CheckCircle, AlertCircle, ChevronDown, ChevronUp,
@@ -295,9 +296,7 @@ Tuesday,"Poha + milk","Dal + roti","Apple","Grilled fish","Dates","Protein shake
 
       {/* ── Diet Days Display ── */}
       {loading ? (
-        <div className="space-y-2">
-          {[1,2,3].map(i => <div key={i} className="h-14 bg-slate-100 rounded-xl animate-pulse" />)}
-        </div>
+        <WfcSectionLoader label="Loading diet plan…" className="py-10" />
       ) : !diet ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center">
           <Apple size={32} className="mx-auto mb-3 text-slate-200" />
@@ -631,9 +630,7 @@ Tuesday,"Yoga","Back & Biceps","","Pull-ups,Rows","Barbell Curl","","","","Cycli
 
       {/* ── Workout Days Display ── */}
       {loading ? (
-        <div className="space-y-2">
-          {[1,2,3].map(i => <div key={i} className="h-14 bg-slate-100 rounded-xl animate-pulse" />)}
-        </div>
+        <WfcSectionLoader label="Loading workout plan…" className="py-10" />
       ) : !workout ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center">
           <Dumbbell size={32} className="mx-auto mb-3 text-slate-200" />

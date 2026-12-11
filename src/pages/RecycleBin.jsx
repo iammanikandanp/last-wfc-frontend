@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import { Trash2, RefreshCw, AlertCircle, Clock } from 'lucide-react';
 
@@ -92,10 +93,7 @@ const RecycleBin = () => {
 
         <div className="bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/40 overflow-hidden">
           {loading ? (
-            <div className="p-12 text-center">
-              <RefreshCw size={24} className="mx-auto text-slate-300 animate-spin mb-4" />
-              <p className="text-sm font-semibold text-slate-500">Loading deleted items...</p>
-            </div>
+            <WfcSectionLoader label="Loading deleted items…" className="py-12" />
           ) : items.length === 0 ? (
             <div className="p-12 text-center flex flex-col items-center">
               <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">

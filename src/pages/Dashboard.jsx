@@ -3,6 +3,7 @@ import { useNavigate, Navigate } from "react-router-dom";
 import CustomBaseUrl from "../hooks/CustomBaseUrl";
 import Navbar from "../components/Navbar";
 import { useImagePreview } from "../context/ImagePreviewContext";
+import { WfcSectionLoader } from "../components/WfcLoader";
 import {
   Users,
   TrendingUp,
@@ -865,34 +866,10 @@ const MemberDashboard = ({ user }) => {
           </button>
         </div>
 
-        {/* ── Loading skeleton ── */}
+        {/* ── Branded loading state ── */}
         {loading ? (
-          <div className="space-y-4">
-            <div className="h-36 bg-white rounded-2xl animate-pulse border border-slate-100 " />
-            <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {[...Array(4)].map((_, i) => (
-                <div
-                  key={i}
-                  className="h-20 bg-white rounded-xl animate-pulse border border-slate-100 "
-                />
-              ))}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[...Array(3)].map((_, i) => (
-                <div
-                  key={i}
-                  className="h-56 bg-white rounded-2xl animate-pulse border border-slate-100 "
-                />
-              ))}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[...Array(3)].map((_, i) => (
-                <div
-                  key={i}
-                  className="h-40 bg-white rounded-2xl animate-pulse border border-slate-100 "
-                />
-              ))}
-            </div>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10">
+            <WfcSectionLoader label="Loading dashboard…" />
           </div>
         ) : notLinked ? (
           <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-10 text-center max-w-md mx-auto">
@@ -2021,15 +1998,13 @@ const AdminDashboard = () => {
           </button>
         </div>
 
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-100 shadow-sm py-8 mb-4">
+            <WfcSectionLoader label="Loading dashboard…" />
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 mb-4">
-          {loading
-            ? [...Array(5)].map((_, i) => (
-                <div
-                  key={i}
-                  className="h-20 rounded-xl bg-white animate-pulse border border-slate-100 "
-                />
-              ))
-            : CARDS.map((c) => (
+          {CARDS.map((c) => (
                 <button
                   key={c.title}
                   onClick={() =>
@@ -2052,6 +2027,7 @@ const AdminDashboard = () => {
                 </button>
               ))}
         </div>
+        )}
 
         {/* LINE CHART + REMINDERS */}
         <div className="grid grid-cols-1 md:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">

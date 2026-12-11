@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import { isMemberBlocked } from '../utils/memberStatus';
 import {
@@ -463,7 +464,7 @@ const Attendance = () => {
           </div>
         )}
 
-        {loading && <div className="text-center py-12 text-slate-400 text-sm">Loading attendance data…</div>}
+        {loading && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm mb-5"><WfcSectionLoader label="Loading attendance data…" className="py-12" /></div>}
 
         {importLog.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3 mb-4">

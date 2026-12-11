@@ -4,6 +4,7 @@ import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import { EditPaymentModal, QuickPaymentUpdateModal, downloadPaymentInvoicePDF } from './Payments';
 import { useImagePreview } from '../context/ImagePreviewContext';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import {
   ArrowLeft, Edit3, Heart, Activity, Calendar, CreditCard,
   Apple, Upload, X, Check, Scale, Plus,
@@ -1616,7 +1617,7 @@ const MemberProfile = () => {
   };
 
   // ── Loading / not found ─────────────────────────────────────────────────────
-  if(loading) return <div className="min-h-screen bg-slate-300 "><Navbar/><div className="flex items-center justify-center py-24"><RefreshCw size={24} className="animate-spin text-slate-300"/></div></div>;
+  if(loading) return <div className="min-h-screen bg-slate-300 "><Navbar/><WfcSectionLoader size="lg" label="Loading member profile…" className="py-28"/></div>;
   if(!member) return <div className="min-h-screen bg-slate-300 "><Navbar/><div className="text-center py-24 text-slate-400"><User size={40} className="mx-auto mb-3 opacity-30"/><p>Member not found</p><button onClick={()=>navigate('/members')} className="mt-4 text-red-600 underline text-sm">← Back</button></div></div>;
 
   const status = getStatus(member.endDate, member);
@@ -2528,7 +2529,7 @@ const MemberProfile = () => {
               </div>
 
               {!cafeteriaData ? (
-                <p className="text-center py-10 text-slate-400 font-medium">Loading...</p>
+                <WfcSectionLoader label="Loading cafeteria account…" className="py-10" />
               ) : (
                 <div className="grid lg:grid-cols-3 gap-8">
                   <div className="lg:col-span-1">

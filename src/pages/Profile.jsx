@@ -10,7 +10,7 @@ const Profile = () => {
     const token = localStorage.getItem('token');
     if (token) {
       import('../hooks/CustomBaseUrl').then(({ default: CustomBaseUrl }) => {
-        CustomBaseUrl.get('/auth/me')
+        CustomBaseUrl.get('/auth/me', { skipGlobalLoader: true })
           .then(res => {
             if (res.data?.success && res.data?.user) {
               localStorage.setItem('user', JSON.stringify(res.data.user));

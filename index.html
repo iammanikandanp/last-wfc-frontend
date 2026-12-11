@@ -2,13 +2,61 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-<link rel="icon" type="image/png" href="/logo.jpeg" />
+    <link rel="icon" type="image/png" href="/logo.jpeg" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>WFC (Wolverine Fitness Club)</title>
+    <style>
+      @keyframes wfcBootSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      #wfc-boot-screen {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: #cbd5e1;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .wfc-boot-wrap {
+        position: relative;
+        width: 64px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .wfc-boot-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        border: 2.5px solid rgba(15, 23, 42, 0.14);
+        border-top-color: #dc2626;
+        border-right-color: #111827;
+        animation: wfcBootSpin 0.9s linear infinite;
+      }
+      .wfc-boot-logo {
+        width: 46px;
+        height: 46px;
+        border-radius: 9999px;
+        object-fit: cover;
+        background: #ffffff;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="wfc-boot-screen" aria-label="Loading WFC Enterprises">
+        <div class="wfc-boot-wrap">
+          <div class="wfc-boot-ring"></div>
+          <img src="/logo.jpeg" alt="WFC Enterprises" class="wfc-boot-logo" />
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import CustomBaseUrl from "../hooks/CustomBaseUrl";
 import Navbar from "../components/Navbar";
+import { WfcSectionLoader } from "../components/WfcLoader";
 import { useNavigate } from "react-router-dom";
 import {
   Plus,
@@ -915,12 +916,8 @@ const Leads = () => {
         </div>
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center">
-            <RefreshCw
-              size={24}
-              className="animate-spin text-slate-300 mx-auto mb-2"
-            />
-            <p className="text-xs text-slate-400">Loading leads…</p>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
+            <WfcSectionLoader label="Loading leads…" className="py-10" />
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import CustomBaseUrl, { PUBLIC_SERVER_URL } from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
+import { WfcSectionLoader } from '../components/WfcLoader';
 import { isMemberBlocked } from '../utils/memberStatus';
 import {
   parseLocalDate,
@@ -1185,10 +1186,7 @@ const AddPayment = ({ editMember = null, embedded = false, onEditSuccess = null 
 
   if (isEditMode && loadingExisting) {
     return (
-      <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
-        <Loader size={24} className="animate-spin text-red-600" />
-        <p className="text-sm font-medium">Loading member payment details…</p>
-      </div>
+      <WfcSectionLoader label="Loading member payment details…" className="py-16" />
     );
   }
 
