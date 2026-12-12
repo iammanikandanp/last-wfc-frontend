@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import CustomBaseUrl from "../hooks/CustomBaseUrl";
 import Navbar from "../components/Navbar";
 import { WfcSectionLoader } from "../components/WfcLoader";
+import Pagination from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import {
   Plus,
@@ -17,8 +18,6 @@ import {
   Megaphone,
   TrendingUp,
   RefreshCw,
-  ChevronLeft,
-  ChevronRight,
   Camera,
   User,
   MessageCircle,
@@ -623,55 +622,6 @@ const NotesCell = ({ notes }) => {
   );
 };
 
-const Pagination = ({ page, totalPages, onPage }) => {
-  if (totalPages <= 1) return null;
-  return (
-    <div className="px-4 py-3 border-t border-slate-50 flex items-center justify-between">
-      <p className="text-xs text-slate-400">
-        Page {page} of {totalPages}
-      </p>
-      <div className="flex items-center gap-1">
-        <button
-          onClick={() => onPage((p) => Math.max(1, p - 1))}
-          disabled={page === 1}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition"
-        >
-          <ChevronLeft size={14} className="text-slate-600 " />
-        </button>
-        {Array.from({ length: totalPages }, (_, i) => i + 1)
-          .filter((n) => n === 1 || n === totalPages || Math.abs(n - page) <= 1)
-          .reduce((acc, n, idx, arr) => {
-            if (idx > 0 && n - arr[idx - 1] > 1) acc.push("…");
-            acc.push(n);
-            return acc;
-          }, [])
-          .map((n, i) =>
-            n === "…" ? (
-              <span key={`e${i}`} className="px-1 text-slate-400 text-xs">
-                …
-              </span>
-            ) : (
-              <button
-                key={n}
-                onClick={() => onPage(n)}
-                className={`w-7 h-7 rounded-lg text-xs font-semibold transition ${page === n ? "bg-slate-800 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50 "}`}
-              >
-                {n}
-              </button>
-            ),
-          )}
-        <button
-          onClick={() => onPage((p) => Math.min(totalPages, p + 1))}
-          disabled={page === totalPages}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition"
-        >
-          <ChevronRight size={14} className="text-slate-600 " />
-        </button>
-      </div>
-    </div>
-  );
-};
-
 const Leads = () => {
   const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
@@ -1091,7 +1041,7 @@ const Leads = () => {
                 </table>
               </div>
             )}
-            <Pagination page={page} totalPages={totalPages} onPage={setPage} />
+            <Pagination page={page} totalPages={totalPages} onPage={setPage} className="px-4 py-3 border-t border-slate-50 flex items-center justify-between" />
           </div>
         )}
       </div>

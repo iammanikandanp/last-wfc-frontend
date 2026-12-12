@@ -39,7 +39,6 @@ const EditAdminProfileModal = ({ user, setUser, onClose }) => {
     setLoading(true);
     setError('');
 
-    const token = localStorage.getItem('token');
     const submitData = new FormData();
     Object.keys(formData).forEach(key => {
       submitData.append(key, formData[key]);

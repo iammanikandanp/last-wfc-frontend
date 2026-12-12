@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CustomBaseUrl, { PUBLIC_SERVER_URL } from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
@@ -1238,20 +1238,10 @@ const Payments = () => {
   const { openImagePreview } = useImagePreview();
 
   const [payNowTarget, setPayNowTarget] = useState(null);
-  const [blockList, setBlockList] = useState([]);
 
   const PER_PAGE = 20;
 
-  useEffect(() => { fetchAll(); fetchBlockList(); }, []);
-
-  const fetchBlockList = async () => {
-    try {
-      const res = await CustomBaseUrl.get('/block-list');
-      setBlockList(res.data?.data || []);
-    } catch (e) { console.warn('Could not load block list:', e.message); }
-  };
-
-  const isBlocked = (p) => blockList.some(b => b.memberPhone === p.memberPhone);
+  useEffect(() => { fetchAll(); }, []);
 
 
 
@@ -1365,8 +1355,6 @@ const Payments = () => {
 
   useEffect(() => setPage(1), [filter, search, dateFrom, dateTo]);
 
-  const totalRevenue = payments.reduce((s, p) => s + (p.finalAmount || p.amount || 0), 0);
-  
   const memberPendingMap = {};
   payments.forEach(p => {
     if (!p.writtenOff) {
@@ -1487,7 +1475,7 @@ const Payments = () => {
                 <tbody className="divide-y divide-slate-50">
                   {paginated.length === 0 ? (
                     <tr><td colSpan={10} className="text-center py-10 text-slate-400">No records found</td></tr>
-                  ) : paginated.map((p, i) => {
+                  ) : paginated.map((p) => {
                     const isPending   = !p.writtenOff && p.balanceAmount > 0;
                     const isWrittenOff = !!p.writtenOff;
                     return (

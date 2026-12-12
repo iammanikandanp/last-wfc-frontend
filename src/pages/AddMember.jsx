@@ -5,7 +5,6 @@ import Navbar from '../components/Navbar';
 import { useNavigate } from 'react-router-dom';
 
 const AddMember = () => {
-  const token = localStorage.getItem('token');
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(false);

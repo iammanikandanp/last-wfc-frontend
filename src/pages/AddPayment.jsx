@@ -9,7 +9,6 @@ import {
   toLocalDateStr,
   formatDisplayDate,
   addCalendarMonths,
-  getDayAfter,
   getMemberRemainingMembership,
   calculateDurationFromDates,
 } from '../utils/dateUtils';
@@ -360,7 +359,6 @@ const InvoiceModal = ({ data, onClose }) => {
   const [cloudUrl, setCloudUrl] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [sharingImg, setSharingImg] = useState(false);
-  const invoiceRef = React.useRef(null);
 
   const fileName = `WFC-Invoice-${invoiceNo}-${(member.name || 'member').replace(/[^a-zA-Z0-9\s]/g, '').replace(/\s+/g, '-')}.pdf`;
 
@@ -522,7 +520,7 @@ const InvoiceModal = ({ data, onClose }) => {
       } else {
         setEmailError(res.data.message || 'Email failed to send.');
       }
-    } catch (e) {
+    } catch {
       setEmailError('Network error — could not reach server.');
     } finally {
       setEmailSending(false);
@@ -911,7 +909,7 @@ const AddPayment = ({ editMember = null, embedded = false, onEditSuccess = null 
     try {
       const res = await CustomBaseUrl.get(`/reg-payments/member/${member._id}`);
       payments = res.data?.payments || [];
-    } catch (e) {
+    } catch {
       // Fallback to member.endDate
     }
 
@@ -1139,7 +1137,7 @@ const AddPayment = ({ editMember = null, embedded = false, onEditSuccess = null 
         try {
           const mRes = await CustomBaseUrl.get(`/fetchone/${selectedMember._id}`);
           if (mRes.data?.data) syncedMember = mRes.data.data;
-        } catch (err) { /* fallback to existing member */ }
+        } catch { /* fallback to existing member */ }
         setEditingPayment(res.data.payment);
         setMemberPayments(prev => [res.data.payment, ...prev]);
         setSelectedMember(syncedMember);

@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
+import Pagination from '../components/Pagination';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import { isMemberBlocked } from '../utils/memberStatus';
 import {
   Upload, Search, X, Download, Users, Clock,
   CheckCircle, XCircle, Link, AlertCircle,
   Dumbbell, Sun, Moon, Star, UserCheck, RefreshCw,
-  ChevronLeft, ChevronRight, Trash2, FileText, ExternalLink
+  Trash2, FileText, ExternalLink
 } from 'lucide-react';
 
 const PER_PAGE = 10;
@@ -96,39 +97,6 @@ const LinkModal = ({ record, members, blockEntries, onSave, onClose }) => {
             }
           </div>
         </div>
-      </div>
-    </div>
-  );
-};
-
-const PaginationBar = ({ page, totalPages, filteredCount, onPage }) => {
-  if (totalPages <= 1) return null;
-  return (
-    <div className="px-4 py-3 border-t border-slate-50 flex items-center justify-between">
-      <p className="text-xs text-slate-400">Showing {Math.min((page-1)*PER_PAGE+1,filteredCount)}–{Math.min(page*PER_PAGE,filteredCount)} of {filteredCount}</p>
-      <div className="flex items-center gap-1">
-        <button onClick={() => onPage(p => Math.max(1, p-1))} disabled={page===1}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition">
-          <ChevronLeft size={14} className="text-slate-600"/>
-        </button>
-        {Array.from({length: totalPages}, (_, i) => i+1)
-          .filter(n => n===1 || n===totalPages || Math.abs(n-page)<=1)
-          .reduce((acc, n, idx, arr) => {
-            if (idx > 0 && n - arr[idx-1] > 1) acc.push('…');
-            acc.push(n);
-            return acc;
-          }, [])
-          .map((n, i) => n === '…'
-            ? <span key={`e${i}`} className="px-1 text-slate-400 text-xs">…</span>
-            : <button key={n} onClick={() => onPage(n)}
-                className={`w-7 h-7 rounded-lg text-xs font-semibold transition ${page===n ? 'bg-slate-800 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                {n}
-              </button>
-          )}
-        <button onClick={() => onPage(p => Math.min(totalPages, p+1))} disabled={page===totalPages}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition">
-          <ChevronRight size={14} className="text-slate-600"/>
-        </button>
       </div>
     </div>
   );
@@ -616,7 +584,7 @@ const Attendance = () => {
                   </tbody>
                 </table>
               </div>
-              <PaginationBar page={page} totalPages={totalPages} filteredCount={filtered.length} onPage={setPage} />
+              <Pagination page={page} totalPages={totalPages} filteredCount={filtered.length} perPage={PER_PAGE} onPage={setPage} className="px-4 py-3 border-t border-slate-50 flex items-center justify-between" />
             </div>
           </>
         )}

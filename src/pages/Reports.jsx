@@ -199,7 +199,7 @@ function Legend({ items }) {
   );
 }
 
-function DeltaBadge({ cur, prv, isMoney = true }) {
+function DeltaBadge({ cur, prv }) {
   const d  = pctChg(cur, prv);
   const up = d >= 0;
   return (

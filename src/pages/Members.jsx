@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
+import Pagination from '../components/Pagination';
 import { isMemberBlocked } from '../utils/memberStatus';
 import {
   Plus, Search, X, User,
   AlertCircle, CheckCircle, Clock, XCircle, Eye, Edit3, Trash2,
-  ChevronLeft, ChevronRight, RefreshCw, Phone,
+  RefreshCw, Phone,
   Shield, ShieldOff, CreditCard, MessageCircle, Pause
 } from 'lucide-react';
 
@@ -275,41 +276,6 @@ const DeleteModal = ({ member, onConfirm, onClose }) => (
     </div>
   </div>
 );
-
-const Pagination = ({ page, totalPages, filtered: filteredCount, onPage }) => {
-  if (totalPages <= 1) return null;
-  const start = Math.min((page-1)*PER_PAGE+1, filteredCount);
-  const end   = Math.min(page*PER_PAGE, filteredCount);
-  return (
-    <div className="flex items-center justify-between mt-4">
-      <p className="text-xs text-slate-400">Showing {start}–{end} of {filteredCount}</p>
-      <div className="flex items-center gap-1">
-        <button onClick={() => onPage(p => Math.max(1, p-1))} disabled={page===1}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition">
-          <ChevronLeft size={14} className="text-slate-600"/>
-        </button>
-        {Array.from({length: totalPages}, (_, i) => i+1)
-          .filter(n => n===1 || n===totalPages || Math.abs(n-page)<=1)
-          .reduce((acc, n, idx, arr) => {
-            if (idx > 0 && n - arr[idx-1] > 1) acc.push('…');
-            acc.push(n);
-            return acc;
-          }, [])
-          .map((n, i) => n === '…'
-            ? <span key={`e${i}`} className="px-1 text-slate-400 text-xs">…</span>
-            : <button key={n} onClick={() => onPage(n)}
-                className={`w-7 h-7 rounded-lg text-xs font-semibold transition ${page===n ? 'bg-slate-800 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                {n}
-              </button>
-          )}
-        <button onClick={() => onPage(p => Math.min(totalPages, p+1))} disabled={page===totalPages}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition">
-          <ChevronRight size={14} className="text-slate-600"/>
-        </button>
-      </div>
-    </div>
-  );
-};
 
 // ── Main Members Page ─────────────────────────────────────────────────────────
 

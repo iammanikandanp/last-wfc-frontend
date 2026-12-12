@@ -162,7 +162,7 @@ const Ring = ({ pct, size = 60 }) => {
   );
 };
 
-const MiniLineChart = ({ points = [], color = '#3b82f6', unit = '' }) => {
+const MiniLineChart = ({ points = [], color = '#3b82f6' }) => {
   const filtered = points.filter(p => p.y != null && !isNaN(p.y));
   if (!filtered.length) return <div className="text-xs text-slate-400">No data</div>;
   const W = 220, H = 60, PAD = { l: 10, r: 10, t: 6, b: 14 };
@@ -1237,7 +1237,7 @@ const HealthRecordsModal = ({ records = [], member, onClose, onDelete }) => {
 //  Main MemberProfile Page
 // ══════════════════════════════════════════════════════════════════════════════
 const WeightTrendChart = ({ history }) => {
-  const points = (history || []).filter(h => Number(h.weight) > 0).map((h, i) => ({
+  const points = (history || []).filter(h => Number(h.weight) > 0).map((h) => ({
     weight: Number(h.weight),
     label: new Date(h.recordDate || h.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
   }));
@@ -1311,10 +1311,8 @@ const MemberProfile = () => {
   const [addonsForm,    setAddonsForm]    = useState({ personalTraining:'No', customWorkout:'No', customDiet:'No', rehabTherapy:'No' });
   const [addonsSaving, setAddonsSaving]  = useState(false);
   const [bmiHistory,    setBmiHistory]    = useState([]);
-  const [weightHistory, setWeightHistory]  = useState([]);
   const [showBmiHistory,setShowBmiHistory]= useState(false);
   const [showWeightRecord, setShowWeightRecord] = useState(false);
-  const [showBloodPressureRecord, setShowBloodPressureRecord] = useState(false); // (deprecated)
   const [healthRecords, setHealthRecords] = useState([]);
   const [showHealthModal, setShowHealthModal] = useState(false);
   const [showHealthRecords, setShowHealthRecords] = useState(false);
@@ -1358,26 +1356,16 @@ const MemberProfile = () => {
     } catch { return null; }
   };
 
-  const sortWeightEntries = (entries) => [...entries].sort((a, b) => {
-    const aDate = new Date(a.recordDate || a.createdAt || 0).getTime();
-    const bDate = new Date(b.recordDate || b.createdAt || 0).getTime();
-    if (aDate !== bDate) return aDate - bDate;
-    const aTime = a.recordTime || "";
-    const bTime = b.recordTime || "";
-    return aTime.localeCompare(bTime);
-  });
-
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [mR, dR, wR, aR, pR, prR, whR, hrR, ppsR, cafR] = await Promise.allSettled([
+      const [mR, dR, wR, aR, pR, prR, hrR, ppsR, cafR] = await Promise.allSettled([
         CustomBaseUrl.get(`/fetchone/${id}`),
         CustomBaseUrl.get(`/reg-diet-plans/member/${id}`),
         CustomBaseUrl.get(`/reg-workout-plans/member/${id}`),
         CustomBaseUrl.get(`/xls-attendance/member/${id}`),
         CustomBaseUrl.get(`/reg-payments/member/${id}`),
         CustomBaseUrl.get(`/member-progress/member/${id}`),
-        CustomBaseUrl.get(`/weight-history/member/${id}`),
         CustomBaseUrl.get(`/health-records/member/${id}`),
         CustomBaseUrl.get(`/progress-photo-session/member/${id}`),
         CustomBaseUrl.get(`/cafeteria/member-balance/${id}`),
@@ -1403,7 +1391,6 @@ const MemberProfile = () => {
       if(pR.status==='fulfilled') setPayments(pR.value.data?.payments||[]);
 
       if(prR.status==='fulfilled') setBmiHistory(prR.value.data?.data||[]);
-      if(whR.status==='fulfilled') setWeightHistory(sortWeightEntries(whR.value.data?.records || []));
       if(hrR && hrR.status==='fulfilled') setHealthRecords(hrR.value.data?.data || []);
       if(ppsR && ppsR.status==='fulfilled') setProgressPhotoSessions(ppsR.value.data?.data || []);
       if(cafR && cafR.status==='fulfilled' && cafR.value.data?.success) setCafeteriaData({ balance: cafR.value.data.balance, transactions: cafR.value.data.transactions || [] });
@@ -1442,31 +1429,8 @@ const MemberProfile = () => {
       recordType: 'update',
     };
     const res = await CustomBaseUrl.post('/weight-history', payload);
-    setWeightHistory(prev => {
-      const exists = prev.some(r => r._id === res.data.entry._id);
-      const updated = exists ? prev : [...prev, res.data.entry];
-      return sortWeightEntries(updated);
-    });
     return res.data.entry;
   };
-
-  const buildMemberPayload = (updates = {}) => ({
-    ...member,
-    ...updates,
-    name: member.name,
-    age: member.age,
-    gender: member.gender,
-    emails: member.emails,
-    phone: member.phone,
-    address: member.address,
-    pincode: member.pincode,
-    packages: member.packages,
-    duration: member.duration,
-    services: member.services,
-    startDate: member.startDate?.split?.('T')[0],
-    endDate: member.endDate?.split?.('T')[0],
-    dateOfBirth: member.dateOfBirth,
-  });
 
   // ── Diet import handler ─────────────────────────────────────────────────────
   const handleDietImport = async (rows, gsheetLink = '') => {

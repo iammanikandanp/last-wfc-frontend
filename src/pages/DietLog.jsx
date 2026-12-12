@@ -125,7 +125,7 @@ const DietLog = () => {
   // Load calorie target from cached plan or API
   useEffect(() => {
     const cached = localStorage.getItem(LS_PLAN);
-    if (cached) { try { setPlan(JSON.parse(cached)); } catch {} }
+    if (cached) { try { setPlan(JSON.parse(cached)); } catch { /* ignore invalid cache */ } }
 
     const fetchPlan = async () => {
       try {
@@ -141,7 +141,7 @@ const DietLog = () => {
           setPlan(r.data.plan);
           localStorage.setItem(LS_PLAN, JSON.stringify(r.data.plan));
         }
-      } catch {}
+      } catch { /* fallback to cached plan */ }
     };
     fetchPlan();
   // eslint-disable-next-line react-hooks/exhaustive-deps

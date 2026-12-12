@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
+import { periodRange, inDateRange as inRange } from '../utils/dateUtils';
 import toast from 'react-hot-toast';
 import {
   Plus, Tag, Trash2, Pencil, X, ChevronLeft, ChevronRight,
@@ -28,30 +29,6 @@ const PERIOD_FULL = {
   today: 'Today', week: 'This Week', month: 'This Month', quarter: 'This Quarter',
   half: '6 Months', year: 'This Year', all: 'All Time', custom: 'Custom',
 };
-
-function periodRange(key, s, e) {
-  if (key === 'custom') {
-    return {
-      start: s ? new Date(s + 'T00:00:00') : new Date(2000, 0, 1),
-      end:   e ? new Date(e + 'T23:59:59') : new Date(),
-    };
-  }
-  const end = new Date(), start = new Date();
-  if      (key === 'today')   { start.setHours(0, 0, 0, 0); end.setHours(23, 59, 59, 999); return { start, end }; }
-  else if (key === 'week')    start.setDate(start.getDate() - 7);
-  else if (key === 'month')   { start.setMonth(start.getMonth() - 1); start.setDate(1); }
-  else if (key === 'quarter') { start.setMonth(start.getMonth() - 3); start.setDate(1); }
-  else if (key === 'half')    { start.setMonth(start.getMonth() - 6); start.setDate(1); }
-  else if (key === 'year')    { start.setFullYear(start.getFullYear() - 1); start.setDate(1); }
-  else                          start.setFullYear(2000);
-  start.setHours(0, 0, 0, 0);
-  return { start, end };
-}
-
-function inRange(dateStr, { start, end }) {
-  const d = new Date(dateStr);
-  return d >= start && d <= end;
-}
 
 const PAYMENT_LABELS = { cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank Transfer', cheque: 'Cheque', other: 'Other' };
 const PAYMENT_COLORS = { cash: 'bg-green-100 text-green-700', upi: 'bg-blue-100 text-blue-700', card: 'bg-purple-100 text-purple-700', bank_transfer: 'bg-orange-100 text-orange-700', cheque: 'bg-yellow-100 text-yellow-700', other: 'bg-slate-100 text-slate-600' };

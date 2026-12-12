@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, Home, Users, Megaphone, Coffee, Info, ChevronDown, UserPlus, Calendar, Apple, Zap, Trash2, Wallet } from 'lucide-react';
 
 const Navbar = () => {
@@ -153,7 +153,7 @@ const Navbar = () => {
 
                     {/* Items */}
                     <div className="bg-white divide-y divide-slate-50">
-                      {allowedFeatures.map((item, i) => (
+                      {allowedFeatures.map((item) => (
                         <Link
                           key={item.path}
                           to={item.path}

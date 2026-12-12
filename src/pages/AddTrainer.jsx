@@ -5,7 +5,6 @@ import Navbar from '../components/Navbar';
 import { useNavigate } from 'react-router-dom';
 
 const AddTrainer = () => {
-  const token = localStorage.getItem('token');
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

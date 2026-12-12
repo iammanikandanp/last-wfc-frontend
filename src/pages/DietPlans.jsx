@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
+import Pagination from '../components/Pagination';
 import {
   Plus, Search, X, Flame, Droplets, Target,
-  Apple, Trash2, Edit3, ChevronLeft, ChevronRight,
+  Apple, Trash2, Edit3,
   Download, RefreshCw, ExternalLink, FileSpreadsheet,
   CheckCircle, AlertTriangle, BarChart2
 } from 'lucide-react';
@@ -160,39 +161,6 @@ const DietPlanCard = ({ plan, onEdit, onDelete }) => {
             <Trash2 size={15} />
           </button>
         </div>
-      </div>
-    </div>
-  );
-};
-
-const Pagination = ({ page, totalPages, filteredCount, onPage }) => {
-  if (totalPages <= 1) return null;
-  return (
-    <div className="flex items-center justify-between mt-6">
-      <p className="text-xs text-slate-400">Showing {Math.min((page-1)*PER_PAGE+1, filteredCount)}–{Math.min(page*PER_PAGE, filteredCount)} of {filteredCount}</p>
-      <div className="flex items-center gap-1">
-        <button onClick={() => onPage(p => Math.max(1, p-1))} disabled={page===1}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-white transition">
-          <ChevronLeft size={14} className="text-slate-600"/>
-        </button>
-        {Array.from({length: totalPages}, (_, i) => i+1)
-          .filter(n => n===1 || n===totalPages || Math.abs(n-page)<=1)
-          .reduce((acc, n, idx, arr) => {
-            if (idx > 0 && n - arr[idx-1] > 1) acc.push('…');
-            acc.push(n);
-            return acc;
-          }, [])
-          .map((n, i) => n === '…'
-            ? <span key={`e${i}`} className="px-1 text-slate-400 text-xs">…</span>
-            : <button key={n} onClick={() => onPage(n)}
-                className={`w-7 h-7 rounded-lg text-xs font-semibold transition ${page===n ? 'bg-slate-800 text-white' : 'border border-slate-200 text-slate-600 hover:bg-white bg-slate-50'}`}>
-                {n}
-              </button>
-          )}
-        <button onClick={() => onPage(p => Math.min(totalPages, p+1))} disabled={page===totalPages}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-white transition">
-          <ChevronRight size={14} className="text-slate-600"/>
-        </button>
       </div>
     </div>
   );
@@ -471,7 +439,7 @@ const AdminDietPage = () => {
     try {
       await CustomBaseUrl.delete(`/reg-diet-plans/${id}`);
       setPlans(p => p.filter(x => x._id !== id));
-    } catch (e) { alert('Delete failed'); }
+    } catch { alert('Delete failed'); }
   };
 
   const handleEdit = (plan) => navigate('/diet-plans/new', { state: { editPlan: plan } });
@@ -550,7 +518,7 @@ const AdminDietPage = () => {
                 <DietPlanCard key={plan._id} plan={plan} onEdit={handleEdit} onDelete={handleDelete} />
               ))}
             </div>
-            <Pagination page={page} totalPages={totalPages} filteredCount={filtered.length} onPage={setPage} />
+            <Pagination page={page} totalPages={totalPages} filteredCount={filtered.length} perPage={PER_PAGE} onPage={setPage} className="flex items-center justify-between mt-6" />
           </>
         )}
       </div>

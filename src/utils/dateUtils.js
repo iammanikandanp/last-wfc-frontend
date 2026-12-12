@@ -274,3 +274,40 @@ export const recalculatePackageName = (existingPackage, newMonths, newDurationSt
   return pkg;
 };
 
+/**
+ * Computes a local { start, end } Date range for standard filter periods.
+ */
+export const periodRange = (key, customStart = '', customEnd = '') => {
+  if (key === 'custom') {
+    return {
+      start: customStart ? new Date(customStart + 'T00:00:00') : new Date(2000, 0, 1),
+      end: customEnd ? new Date(customEnd + 'T23:59:59.999') : new Date(new Date().setHours(23, 59, 59, 999)),
+    };
+  }
+  const end = new Date();
+  const start = new Date();
+  if (key === 'today') {
+    start.setHours(0, 0, 0, 0);
+    end.setHours(23, 59, 59, 999);
+    return { start, end };
+  }
+  if (key === 'week') start.setDate(start.getDate() - 7);
+  else if (key === 'month') { start.setMonth(start.getMonth() - 1); start.setDate(1); }
+  else if (key === 'quarter') { start.setMonth(start.getMonth() - 3); start.setDate(1); }
+  else if (key === 'half') { start.setMonth(start.getMonth() - 6); start.setDate(1); }
+  else if (key === 'year') { start.setFullYear(start.getFullYear() - 1); start.setDate(1); }
+  else start.setFullYear(2000);
+  start.setHours(0, 0, 0, 0);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+};
+
+/**
+ * Checks whether a date string/Date falls inclusively inside { start, end }.
+ */
+export const inDateRange = (dateStr, { start, end }) => {
+  const d = new Date(dateStr);
+  return d >= start && d <= end;
+};
+
+

@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import toast from 'react-hot-toast';
-import { Plus, Search, Box, Coffee, X, Filter, Calendar, Trash2, Edit, ChevronLeft, ChevronRight, CreditCard, DollarSign, Wallet } from 'lucide-react';
+import { Plus, Search, Box, Coffee, X, Filter, Calendar, Trash2, Edit, CreditCard, DollarSign, Wallet } from 'lucide-react';
 import { useImagePreview } from '../context/ImagePreviewContext';
 import { WfcSectionLoader } from '../components/WfcLoader';
+import Pagination from '../components/Pagination';
+import { periodRange, inDateRange as inRange } from '../utils/dateUtils';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const rupee = (value) => '₹' + Number(round2(value) || 0).toLocaleString('en-IN');
@@ -29,32 +31,6 @@ const PERIOD_FULL = {
   half: '6 Months', year: 'This Year', all: 'All Time', custom: 'Custom',
 };
 
-function periodRange(key, s, e) {
-  if (key === 'custom') {
-    return {
-      start: s ? new Date(s + 'T00:00:00') : new Date(2000, 0, 1),
-      end: e ? new Date(e + 'T23:59:59.999') : new Date(new Date().setHours(23, 59, 59, 999)),
-    };
-  }
-  const end = new Date(), start = new Date();
-  if (key === 'today') { start.setHours(0, 0, 0, 0); end.setHours(23, 59, 59, 999); return { start, end }; }
-  else if (key === 'week') start.setDate(start.getDate() - 7);
-  else if (key === 'month') { start.setMonth(start.getMonth() - 1); start.setDate(1); }
-  else if (key === 'quarter') { start.setMonth(start.getMonth() - 3); start.setDate(1); }
-  else if (key === 'half') { start.setMonth(start.getMonth() - 6); start.setDate(1); }
-  else if (key === 'year') { start.setFullYear(start.getFullYear() - 1); start.setDate(1); }
-  else start.setFullYear(2000);
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-}
-
-
-function inRange(dateStr, { start, end }) {
-  const d = new Date(dateStr);
-  return d >= start && d <= end;
-}
-
 const STATUS_TABS = [
   { key: 'All', label: 'All' },
   { key: 'Paid', label: 'Paid' },
@@ -64,44 +40,7 @@ const STATUS_TABS = [
   { key: 'Admin', label: 'Admin' },
 ];
 
-
-
 const PER_PAGE = 10;
-
-const Pagination = ({ page, totalPages, filtered: filteredCount, onPage }) => {
-  if (totalPages <= 1) return null;
-  const start = Math.min((page-1)*PER_PAGE+1, filteredCount);
-  const end   = Math.min(page*PER_PAGE, filteredCount);
-  return (
-    <div className="flex items-center justify-between mt-4">
-      <p className="text-xs text-slate-400">Showing {start}–{end} of {filteredCount}</p>
-      <div className="flex items-center gap-1">
-        <button onClick={() => onPage(p => Math.max(1, p-1))} disabled={page===1}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition">
-          <ChevronLeft size={14} className="text-slate-600"/>
-        </button>
-        {Array.from({length: totalPages}, (_, i) => i+1)
-          .filter(n => n===1 || n===totalPages || Math.abs(n-page)<=1)
-          .reduce((acc, n, idx, arr) => {
-            if (idx > 0 && n - arr[idx-1] > 1) acc.push('…');
-            acc.push(n);
-            return acc;
-          }, [])
-          .map((n, i) => n === '…'
-            ? <span key={`e${i}`} className="px-1 text-slate-400 text-xs">…</span>
-            : <button key={n} onClick={() => onPage(n)}
-                className={`w-7 h-7 rounded-lg text-xs font-semibold transition ${page===n ? 'bg-slate-800 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                {n}
-              </button>
-          )}
-        <button onClick={() => onPage(p => Math.min(totalPages, p+1))} disabled={page===totalPages}
-          className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-30 hover:bg-slate-50 transition">
-          <ChevronRight size={14} className="text-slate-600"/>
-        </button>
-      </div>
-    </div>
-  );
-};
 
 export default function Cafeteria() {
 
@@ -138,7 +77,6 @@ export default function Cafeteria() {
   const [editingRecord, setEditingRecord] = useState(null);
   const [quickUpdateCafeteriaTarget, setQuickUpdateCafeteriaTarget] = useState(null);
   const { openImagePreview } = useImagePreview();
-  const [paymentAmount, setPaymentAmount] = useState('');
 
   const [globalTxDate, setGlobalTxDate] = useState(() => {
     // Get local date in YYYY-MM-DD
@@ -190,7 +128,7 @@ export default function Cafeteria() {
     try {
       const res = await CustomBaseUrl.get('/cafeteria/stock');
       setStockItems(res.data?.data || []);
-    } catch (e) {
+    } catch {
       toast.error('Failed to load stock items');
     } finally { setStockLoading(false); }
   };
@@ -202,7 +140,8 @@ export default function Cafeteria() {
       const list = (res.data?.data || []).slice().sort(sortNewestFirst);
       setTransactions(list);
       setCafeteriaPayments(res.data?.payments || []);
-    } catch {
+    } catch (err) {
+      console.error('Failed to load cafeteria transactions:', err);
     } finally {
       setTxLoading(false);
     }
@@ -214,7 +153,7 @@ export default function Cafeteria() {
       await CustomBaseUrl.delete(`/cafeteria/stock/${id}`);
       toast.success('Stock item deleted');
       fetchStockItems();
-    } catch (e) {
+    } catch {
       toast.error('Failed to delete stock item');
     }
   };
@@ -605,7 +544,7 @@ export default function Cafeteria() {
         try {
           const res = await CustomBaseUrl.get(`/cafeteria/stock/refill-history?stockId=${stock._id}`);
           setRefills(res.data?.data || []);
-        } catch (e) {
+        } catch {
           toast.error('Failed to load refill history');
         } finally {
           setLoading(false);
