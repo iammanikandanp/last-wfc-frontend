@@ -169,6 +169,13 @@ Thank you for being a part of WFC Enterprises 💪
 Keep going and stay consistent! 🔥`;
 };
 
+export const getCafeteriaUnpaidReminderMessage = (name, pendingAmount) => {
+  const amt = Math.round((Number(pendingAmount) || 0) * 100) / 100;
+  if (amt <= 0) return null;
+  const memberName = (name || "Member").trim() || "Member";
+  return `Hello ${memberName}, your WFC Enterprises Gym cafeteria outstanding balance is ₹${amt}. Kindly clear your pending cafeteria payment. Thank you.`;
+};
+
 export const handleWhatsAppClick = (phone, text) => {
   const formattedPhone = formatPhoneNumber(phone);
   if (!formattedPhone) {
