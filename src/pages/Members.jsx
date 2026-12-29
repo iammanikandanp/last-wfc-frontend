@@ -5,6 +5,7 @@ import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
 import Pagination from '../components/Pagination';
 import { isMemberBlocked } from '../utils/memberStatus';
+import { getDisplayAge } from '../utils/dateUtils';
 import {
   Plus, Search, X, User,
   AlertCircle, CheckCircle, Clock, XCircle, Eye, Edit3, Trash2,
@@ -214,8 +215,7 @@ const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBloc
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-slate-900 truncate group-hover:text-red-600 transition-colors">{member.name}</p>
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className="text-xs text-slate-500">{member.age} yrs</span>
-            <span className="text-slate-300">·</span>
+            {getDisplayAge(member) !== null && <><span className="text-xs text-slate-500">{getDisplayAge(member)} yrs</span><span className="text-slate-300">·</span></>}
             <span className="text-xs text-slate-500">{member.gender}</span>
             {member.packages && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">{member.packages}</span></>}
             {member.startDate && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">Start: {new Date(member.startDate).toLocaleDateString('en-IN')}</span></>}

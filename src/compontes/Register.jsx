@@ -4,7 +4,7 @@ import toast, { Toaster } from "react-hot-toast";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Upload, X, ArrowLeft, Check, User, CreditCard } from "lucide-react";
 import AddPayment from "../pages/AddPayment";
-import { toLocalDateStr } from "../utils/dateUtils";
+import { toLocalDateStr, calculateAgeFromDOB, isFutureDob } from "../utils/dateUtils";
 
 // ── Reusable components ───────────────────────────────────────────────────────
 const Input = ({ label, required = false, isTextArea, ...props }) => (
@@ -15,7 +15,7 @@ const Input = ({ label, required = false, isTextArea, ...props }) => (
     {isTextArea ? (
       <textarea className="w-full border-2 border-gray-200 p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent transition resize-none text-sm" rows="3" {...props}/>
     ) : (
-      <input className="w-full border-2 border-gray-200 p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent transition text-sm" {...props}/>
+      <input className={`w-full border-2 border-gray-200 p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent transition text-sm ${props.readOnly ? "bg-gray-100 text-gray-600 cursor-not-allowed focus:ring-0" : ""}`} {...props}/>
     )}
   </div>
 );
@@ -129,9 +129,11 @@ export const Register = () => {
       }
     }
 
+    const initialAge = dobForInput ? calculateAgeFromDOB(dobForInput) : null;
+
     setFormData({
       fullName:          editData.name        || "",
-      age:               String(editData.age  || ""),
+      age:               initialAge !== null ? String(initialAge) : "",
       dateOfBirth:       dobForInput,
       phoneNumber:       editData.phone       || "",
       email:             editData.emails      || "",
@@ -227,6 +229,24 @@ export const Register = () => {
 
   const handleChange = e => {
     const { name, value } = e.target;
+    if (name === "dateOfBirth") {
+      if (!value) {
+        setFormData(prev => ({ ...prev, dateOfBirth: "", age: "" }));
+        return;
+      }
+      if (isFutureDob(value)) {
+        toast.error("Date of Birth cannot be in the future");
+        setFormData(prev => ({ ...prev, dateOfBirth: "", age: "" }));
+        return;
+      }
+      const computedAge = calculateAgeFromDOB(value);
+      setFormData(prev => ({
+        ...prev,
+        dateOfBirth: value,
+        age: computedAge !== null ? String(computedAge) : "",
+      }));
+      return;
+    }
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -248,6 +268,8 @@ export const Register = () => {
   const handleNext = () => {
     if (step === 1) {
       if (!formData.fullName.trim()) return toast.error("Full name is required");
+      if (formData.dateOfBirth && isFutureDob(formData.dateOfBirth))
+        return toast.error("Date of Birth cannot be in the future");
       if (!isTrainer && formData.phoneNumber && !isValidPhone(formData.phoneNumber))
         return toast.error("Invalid 10-digit phone number");
     }
@@ -277,6 +299,10 @@ export const Register = () => {
     e.preventDefault();
     e.stopPropagation();
     if (step !== 4) return; // safety guard
+    if (formData.dateOfBirth && isFutureDob(formData.dateOfBirth)) {
+      toast.error("Date of Birth cannot be in the future");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -362,8 +388,8 @@ export const Register = () => {
       <h3 className="font-bold text-xl text-gray-800 mb-5">Basic Information</h3>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
         <Input label="Full Name"         name="fullName"        value={formData.fullName}        onChange={handleChange} placeholder="Full name" required />
-        <Input label="Age"               name="age"             value={formData.age}             onChange={handleChange} type="number" placeholder="Age" />
-        <Input label="Date of Birth"     name="dateOfBirth"     value={formData.dateOfBirth}     onChange={handleChange} type="date" />
+        <Input label="Age"               name="age"             value={formData.age}             type="number" placeholder="Auto-calculated from DOB" readOnly />
+        <Input label="Date of Birth"     name="dateOfBirth"     value={formData.dateOfBirth}     onChange={handleChange} type="date" max={toLocalDateStr(new Date())} />
         {!isTrainer && <Input label="Phone Number"      name="phoneNumber"     value={formData.phoneNumber}     onChange={handleChange} type="tel" placeholder="10-digit phone" />}
         <Input label="Email"             name="email"           value={formData.email}           onChange={handleChange} type="email" placeholder="Email address" />
         {!isTrainer && <Input label="Emergency Contact" name="emergencyContact"value={formData.emergencyContact}onChange={handleChange} type="tel" placeholder="Emergency phone" />}

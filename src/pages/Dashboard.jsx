@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 
 import { getMemberWhatsAppMessage, getPaymentPendingWhatsAppMessage, getCafeteriaPendingWhatsAppMessage, handleWhatsAppClick, formatPhoneNumber } from '../utils/whatsappUtils';
+import { getDisplayAge } from '../utils/dateUtils';
 
 const getMemberStatus = (endDate, member = null) => {
   if (member?.isOnHold || member?.status === "hold") return "hold";
@@ -909,7 +910,7 @@ const MemberDashboard = ({ user }) => {
                   </div>
                   <p className="text-xs text-slate-300 mt-0.5">
                     {[
-                      member?.age && `${member.age} yrs`,
+                      getDisplayAge(member) !== null && `${getDisplayAge(member)} yrs`,
                       member?.gender,
                       member?.profession,
                     ]

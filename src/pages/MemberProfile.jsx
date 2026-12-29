@@ -5,6 +5,7 @@ import Navbar from '../components/Navbar';
 import { EditPaymentModal, QuickPaymentUpdateModal, downloadPaymentInvoicePDF } from './Payments';
 import { useImagePreview } from '../context/ImagePreviewContext';
 import { WfcSectionLoader } from '../components/WfcLoader';
+import { getDisplayAge } from '../utils/dateUtils';
 import {
   ArrowLeft, Edit3, Heart, Activity, Calendar, CreditCard,
   Apple, Upload, X, Check, Scale, Plus,
@@ -1786,7 +1787,7 @@ const MemberProfile = () => {
                     </button>
                   </div>
                   <div>
-                    <p className="text-slate-500 font-medium mt-1">{member.gender} · {member.age} yrs · {member.bloodGroup||'—'}</p>
+                    <p className="text-slate-500 font-medium mt-1">{member.gender}{getDisplayAge(member) !== null ? ` · ${getDisplayAge(member)} yrs` : ''} · {member.bloodGroup||'—'}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ${status.color}`}>

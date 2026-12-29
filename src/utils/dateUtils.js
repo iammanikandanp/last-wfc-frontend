@@ -310,4 +310,71 @@ export const inDateRange = (dateStr, { start, end }) => {
   return d >= start && d <= end;
 };
 
+/**
+ * Parses DOB ('YYYY-MM-DD', 'DD/MM/YYYY', or ISO) into validated calendar { year, month, day }.
+ */
+export const parseDobParts = (dobInput) => {
+  if (!dobInput) return null;
+  const raw = String(dobInput).trim();
+  if (!raw) return null;
+
+  let year, month, day;
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+    year = y; month = m; day = d;
+  } else if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(raw)) {
+    const [d, m, y] = raw.split('/').map(Number);
+    year = y; month = m; day = d;
+  } else {
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return null;
+    year = parsed.getFullYear();
+    month = parsed.getMonth() + 1;
+    day = parsed.getDate();
+  }
+
+  if (!year || !month || !day || year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const check = new Date(year, month - 1, day);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+    return null;
+  }
+  return { year, month, day };
+};
+
+export const isFutureDob = (dobInput, referenceDate = new Date()) => {
+  const parts = parseDobParts(dobInput);
+  if (!parts) return false;
+  const refYear = referenceDate.getFullYear();
+  const refMonth = referenceDate.getMonth() + 1;
+  const refDay = referenceDate.getDate();
+  if (parts.year > refYear) return true;
+  if (parts.year === refYear && parts.month > refMonth) return true;
+  if (parts.year === refYear && parts.month === refMonth && parts.day > refDay) return true;
+  return false;
+};
+
+export const calculateAgeFromDOB = (dobInput, referenceDate = new Date()) => {
+  const parts = parseDobParts(dobInput);
+  if (!parts || isFutureDob(dobInput, referenceDate)) return null;
+  const refYear = referenceDate.getFullYear();
+  const refMonth = referenceDate.getMonth() + 1;
+  const refDay = referenceDate.getDate();
+  let age = refYear - parts.year;
+  if (refMonth < parts.month || (refMonth === parts.month && refDay < parts.day)) {
+    age -= 1;
+  }
+  return age >= 0 ? age : null;
+};
+
+export const getDisplayAge = (member, referenceDate = new Date()) => {
+  if (!member) return null;
+  if (member.dateOfBirth) {
+    const computed = calculateAgeFromDOB(member.dateOfBirth, referenceDate);
+    if (computed !== null) return computed;
+  }
+  return member.age !== undefined && member.age !== null && member.age !== '' ? member.age : null;
+};
+
 
