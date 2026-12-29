@@ -1224,6 +1224,7 @@ const Payments = () => {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [filter, setFilter] = useState('all');
+  const [modeFilter, setModeFilter] = useState(() => sessionStorage.getItem('wfc_payments_mode') === 'Online' ? 'Online' : 'Offline');
   const [search, setSearch] = useState('');
   const [dateFrom] = useState('');
   const [dateTo] = useState('');
@@ -1320,14 +1321,17 @@ const Payments = () => {
     return { 
       ...p, 
       memberEmail: member?.emails || p.memberEmail || '',
-      profileImage: member?.images?.profileImage || p.registrationId?.images?.profileImage || null
+      profileImage: member?.images?.profileImage || p.registrationId?.images?.profileImage || null,
+      membershipMode: (member?.membershipMode || p.membershipMode) === 'Online' ? 'Online' : 'Offline',
     };
   });
 
-  const renewalCount   = enriched.filter(p => p.isRenewal).length;
-  const writtenOffCount = enriched.filter(p => p.writtenOff).length;
+  const modeEnriched = enriched.filter(p => p.membershipMode === modeFilter);
 
-  const filtered = enriched
+  const renewalCount   = modeEnriched.filter(p => p.isRenewal).length;
+  const writtenOffCount = modeEnriched.filter(p => p.writtenOff).length;
+
+  const filtered = modeEnriched
     .filter(p => {
       if (filter === 'full')      return !p.balanceAmount || p.balanceAmount <= 0 || p.writtenOff;
       if (filter === 'pending')   return !p.writtenOff && p.balanceAmount > 0;
@@ -1353,10 +1357,11 @@ const Payments = () => {
   const totalPages = Math.ceil(filtered.length / PER_PAGE);
   const paginated = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
-  useEffect(() => setPage(1), [filter, search, dateFrom, dateTo]);
+  useEffect(() => { sessionStorage.setItem('wfc_payments_mode', modeFilter); }, [modeFilter]);
+  useEffect(() => setPage(1), [modeFilter, filter, search, dateFrom, dateTo]);
 
   const memberPendingMap = {};
-  payments.forEach(p => {
+  modeEnriched.forEach(p => {
     if (!p.writtenOff) {
       memberPendingMap[p.registrationId] = (memberPendingMap[p.registrationId] || 0) + (p.balanceAmount || 0);
     }
@@ -1371,7 +1376,7 @@ const Payments = () => {
     }
   }
 
-  const fullCount    = payments.filter(p => !p.balanceAmount || p.balanceAmount <= 0 || p.writtenOff).length;
+  const fullCount    = modeEnriched.filter(p => !p.balanceAmount || p.balanceAmount <= 0 || p.writtenOff).length;
 
   const modeColor = (m) => ({
     cash: 'bg-emerald-100 text-emerald-700', upi: 'bg-violet-100 text-violet-700',
@@ -1379,9 +1384,9 @@ const Payments = () => {
   }[(m||'').toLowerCase()] || 'bg-slate-100 text-slate-600');
 
   const FILTERS = [
-    { key:'all',        label:`All (${payments.length})`,           icon: CreditCard },
+    { key:'all',        label:`All (${modeEnriched.length})`,           icon: CreditCard },
     { key:'full',       label:`Full Paid (${fullCount})`,            icon: CheckCircle },
-    { key:'pending',    label:`Pending (${payments.filter(p => !p.writtenOff && p.balanceAmount > 0).length})`,           icon: AlertCircle },
+    { key:'pending',    label:`Pending (${modeEnriched.filter(p => !p.writtenOff && p.balanceAmount > 0).length})`,           icon: AlertCircle },
     { key:'writtenoff', label:`Written Off (${writtenOffCount})`,    icon: Ban },
     { key:'renewal',    label:`Renewals (${renewalCount})`,          icon: RefreshCw },
   ];
@@ -1390,11 +1395,31 @@ const Payments = () => {
     <div className="min-h-screen bg-slate-300 ">
       <Navbar/>
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-6">
+        {/* Centered Offline | Online Toggle */}
+        <div className="flex justify-center mb-4">
+          <div className="inline-flex items-center bg-white border border-slate-200 rounded-full p-1 shadow-sm">
+            {['Offline', 'Online'].map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setModeFilter(mode)}
+                className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                  modeFilter === mode
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-5 gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">Payments</h1>
-            <p className="text-xs text-slate-400 mt-0.5">All transactions · {payments.length} records</p>
+            <p className="text-xs text-slate-400 mt-0.5">{modeFilter} transactions · {modeEnriched.length} records</p>
           </div>
           <div className="flex items-center gap-2 sm:w-auto">
             <button onClick={fetchAll} className="flex justify-center items-center p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 transition shadow-sm">
@@ -1437,7 +1462,7 @@ const Payments = () => {
             {search && <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2"><X size={11} className="text-slate-400"/></button>}
           </div>
 
-          <button onClick={() => setExportModalOpen(true)} disabled={payments.length === 0}
+          <button onClick={() => setExportModalOpen(true)} disabled={modeEnriched.length === 0}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 transition shadow-sm disabled:opacity-40">
             <Download size={12}/> Export
           </button>
@@ -1636,7 +1661,7 @@ const Payments = () => {
       {deleteTarget && <DeletePaymentModal payment={deleteTarget} onConfirm={handleDeleteConfirm} onClose={() => setDeleteTarget(null)}/>}
       {writeOffTarget && <WriteOffModal payment={writeOffTarget} onConfirm={handleWriteOffConfirm} onClose={() => setWriteOffTarget(null)}/>}
       {payNowTarget && <PayNowModal payment={payNowTarget} onSave={fetchAll} onClose={() => setPayNowTarget(null)}/>}
-      {exportModalOpen && <ExportModal allRows={enriched} onClose={() => setExportModalOpen(false)}/>}
+      {exportModalOpen && <ExportModal allRows={modeEnriched} onClose={() => setExportModalOpen(false)}/>}
 
     </div>
   );

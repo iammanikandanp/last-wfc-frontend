@@ -287,6 +287,7 @@ const Members = () => {
   const [loading,      setLoading]      = useState(true);
   const [search,       setSearch]       = useState('');
   const [filter,       setFilter]       = useState('all');
+  const [modeFilter,   setModeFilter]   = useState(() => sessionStorage.getItem('wfc_members_mode') === 'Online' ? 'Online' : 'Offline');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [renewTarget,  setRenewTarget]  = useState(null);
   const [blockEntries, setBlockEntries] = useState([]);
@@ -295,10 +296,11 @@ const Members = () => {
   const isFirstRender = useRef(true);
   useEffect(() => { fetchMembers(); }, []);
   useEffect(() => { sessionStorage.setItem('membersListPage', String(page)); }, [page]);
+  useEffect(() => { sessionStorage.setItem('wfc_members_mode', modeFilter); }, [modeFilter]);
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return; }
     setPage(1);
-  }, [filter, search]);
+  }, [filter, search, modeFilter]);
 
   const fetchMembers = async () => {
     try {
@@ -423,7 +425,11 @@ const Members = () => {
     return Math.ceil((new Date(m.endDate) - new Date()) / 86400000);
   };
 
-  const filtered = members.filter(m => {
+  const getMemberMode = (m) => (m?.membershipMode === 'Online' ? 'Online' : 'Offline');
+
+  const modeMembers = members.filter(m => getMemberMode(m) === modeFilter);
+
+  const filtered = modeMembers.filter(m => {
     const q = search.toLowerCase();
     const isBlocked = isMemberBlocked(m, blockEntries);
     const matchSearch = !search ||
@@ -448,14 +454,14 @@ const Members = () => {
   const totalPages = Math.ceil(displayedMembers.length / PER_PAGE);
   const paginated  = displayedMembers.slice((page-1)*PER_PAGE, page*PER_PAGE);
 
-  const blockedCount = blockEntries.length;
+  const blockedCount = modeMembers.filter(m => isMemberBlocked(m, blockEntries)).length;
   const counts = {
-    all:      members.length,
-    active:   members.filter(m => m.status !== 'blocked' && getStatus(m) === 'active').length,
-    hold:     members.filter(m => m.status !== 'blocked' && getStatus(m) === 'hold').length,
-    top10:    members.filter(m => m.status !== 'blocked' && m.isTop10).length,
-    expiring: members.filter(m => m.status !== 'blocked' && getStatus(m) === 'expiring').length,
-    expired:  members.filter(m => m.status !== 'blocked' && getStatus(m) === 'expired').length,
+    all:      modeMembers.length,
+    active:   modeMembers.filter(m => m.status !== 'blocked' && getStatus(m) === 'active').length,
+    hold:     modeMembers.filter(m => m.status !== 'blocked' && getStatus(m) === 'hold').length,
+    top10:    modeMembers.filter(m => m.status !== 'blocked' && m.isTop10).length,
+    expiring: modeMembers.filter(m => m.status !== 'blocked' && getStatus(m) === 'expiring').length,
+    expired:  modeMembers.filter(m => m.status !== 'blocked' && getStatus(m) === 'expired').length,
     blocked:  blockedCount,
   };
 
@@ -464,10 +470,30 @@ const Members = () => {
       <Navbar />
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-8">
 
+        {/* Centered Offline | Online Toggle */}
+        <div className="flex justify-center mb-5">
+          <div className="inline-flex items-center bg-white border border-slate-200 rounded-full p-1 shadow-sm">
+            {['Offline', 'Online'].map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setModeFilter(mode)}
+                className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                  modeFilter === mode
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Members</h1>
-            <p className="text-slate-500 text-sm mt-0.5">{members.length} total registered · {blockedCount} blocked</p>
+            <p className="text-slate-500 text-sm mt-0.5">{modeMembers.length} {modeFilter.toLowerCase()} registered · {blockedCount} blocked</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:w-auto">
             <button onClick={() => navigate('/payments')}

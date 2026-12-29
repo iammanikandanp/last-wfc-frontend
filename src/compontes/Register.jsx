@@ -66,6 +66,7 @@ const ImageUploadField = ({ label, name, onFileChange, preview, onRemove }) => (
 );
 
 const GOAL_OPTIONS = ["Weight Loss","Weight Gain","Muscle Building","Bodybuilding","Athletic Training","General Fitness","Other"];
+const MODE_OPTIONS = ["Offline", "Online"];
 
 // ── Default form state ────────────────────────────────────────────────────────
 const defaultForm = () => ({
@@ -74,7 +75,7 @@ const defaultForm = () => ({
   gender:"", height:"", weight:"", waist:"", hip:"", chest:"",
   arm:"", thigh:"", bloodGroup:"", bloodPressure:"", sugarLevel:"",
   bodyFat:"", neck:"", bmi:"", fitnessCategory:"",
-  goal:"", goalOther:"",
+  goal:"", goalOther:"", membershipMode:"Offline",
   profession:"", address:"", city:"", state:"", pincode:"",
   packages:"", duration:"", services:"No",
   startDate: "",
@@ -154,6 +155,7 @@ export const Register = () => {
       fitnessCategory:   editData.statusLevel   || "",
       goal:              editData.goal && GOAL_OPTIONS.includes(editData.goal) ? editData.goal : (editData.goal ? "Other" : ""),
       goalOther:         editData.goal && !GOAL_OPTIONS.includes(editData.goal) ? editData.goal : "",
+      membershipMode:    editData.membershipMode === "Online" ? "Online" : "Offline",
       profession:        editData.profession    || "",
       address:           addr,
       city,
@@ -303,6 +305,7 @@ export const Register = () => {
       fd.append("issues",        formData.issues        || "None");
       fd.append("description",   formData.medicalConditions || "None");
       fd.append("goal",          formData.goal === "Other" ? formData.goalOther : formData.goal);
+      fd.append("membershipMode", formData.membershipMode || "Offline");
       if (isEdit) {
         if (formData.packages)  fd.append("packages",  formData.packages);
         if (formData.duration)  fd.append("duration",  formData.duration);
@@ -378,6 +381,26 @@ export const Register = () => {
           <Input label="Custom Goal" name="goalOther" value={formData.goalOther} onChange={handleChange} placeholder="Describe the goal" />
         )}
         <Input label="Medical Conditions" name="medicalConditions" value={formData.medicalConditions} onChange={handleChange} placeholder="Any conditions (optional)" isTextArea />
+        <div className="mb-3">
+          <label className="block mb-1.5 text-sm font-semibold text-gray-700">Mode</label>
+          <div className="inline-flex w-full bg-white border-2 border-gray-200 rounded-xl p-1 gap-1">
+            {MODE_OPTIONS.map(mode => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setFormData(prev => ({ ...prev, membershipMode: mode }))}
+                className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
+                  formData.membershipMode === mode
+                    ? "bg-red-600 text-white shadow-sm"
+                    : "text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-gray-400 mt-1">Select Offline or Online membership mode</p>
+        </div>
       </div>
     </>
   );
@@ -541,6 +564,7 @@ export const Register = () => {
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
           <span>Name: <strong>{formData.fullName}</strong></span>
           {!isTrainer && <span>Phone: <strong>{formData.phoneNumber}</strong></span>}
+          <span>Mode: <strong>{formData.membershipMode || "Offline"}</strong></span>
           {formData.packages || formData.endDate ? (
             <>
               <span>Package: <strong>{formData.packages || "—"}</strong></span>
