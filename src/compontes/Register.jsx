@@ -68,8 +68,8 @@ const ImageUploadField = ({ label, name, onFileChange, preview, onRemove }) => (
 const GOAL_OPTIONS = ["Weight Loss","Weight Gain","Muscle Building","Bodybuilding","Athletic Training","General Fitness","Other"];
 const MODE_OPTIONS = ["Offline", "Online"];
 const BATCH_OPTIONS = {
-  Online: ["Morning", "Afternoon", "Evening", "Night"],
-  Offline: ["Morning", "Evening"],
+  Online: ["Morning", "Mid Morning", "Evening"],
+  Offline: ["Morning", "Evening", "Both"],
 };
 
 // ── Default form state ────────────────────────────────────────────────────────
@@ -454,7 +454,7 @@ export const Register = () => {
 
           <div className="mb-3">
             <label className="block mb-1.5 text-sm font-semibold text-gray-700">Batch</label>
-            <div className={`grid ${formData.membershipMode === "Online" ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"} w-full bg-white border-2 border-gray-200 rounded-xl p-1 gap-1`}>
+            <div className="grid grid-cols-3 w-full bg-white border-2 border-gray-200 rounded-xl p-1 gap-1">
               {(BATCH_OPTIONS[formData.membershipMode] || BATCH_OPTIONS.Offline).map(batchOpt => (
                 <button
                   key={batchOpt}
@@ -472,8 +472,8 @@ export const Register = () => {
             </div>
             <p className="text-[10px] text-gray-400 mt-1">
               {formData.membershipMode === "Online"
-                ? "Select Online batch (Morning, Afternoon, Evening, or Night)"
-                : "Select Offline batch (Morning or Evening)"}
+                ? "Select Online batch (Morning, Mid Morning, or Evening)"
+                : "Select Offline batch (Morning, Evening, or Both)"}
             </p>
           </div>
         </div>
