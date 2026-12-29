@@ -913,6 +913,8 @@ const MemberDashboard = ({ user }) => {
                       getDisplayAge(member) !== null && `${getDisplayAge(member)} yrs`,
                       member?.gender,
                       member?.profession,
+                      member?.membershipMode === "Online" ? "Online" : "Offline",
+                      member?.batch && `${member.batch} Batch`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

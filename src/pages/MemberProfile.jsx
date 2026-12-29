@@ -1793,6 +1793,14 @@ const MemberProfile = () => {
                     <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ${status.color}`}>
                       <span className={`w-2 h-2 rounded-full ${status.dot}`}/>{status.label}
                     </span>
+                    <span className="text-xs font-bold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-xl border border-slate-200">
+                      {member.membershipMode === 'Online' ? 'Online' : 'Offline'}
+                    </span>
+                    {member.batch && (
+                      <span className="text-xs font-bold bg-amber-50 text-amber-700 px-3 py-1.5 rounded-xl border border-amber-200">
+                        Batch: {member.batch}
+                      </span>
+                    )}
                     {member.attendanceId&&<span className="text-xs font-mono font-bold bg-blue-50 text-blue-700 px-3 py-1.5 rounded-xl border border-blue-100">ID: {member.attendanceId}</span>}
                   </div>
                 </div>

@@ -67,6 +67,10 @@ const ImageUploadField = ({ label, name, onFileChange, preview, onRemove }) => (
 
 const GOAL_OPTIONS = ["Weight Loss","Weight Gain","Muscle Building","Bodybuilding","Athletic Training","General Fitness","Other"];
 const MODE_OPTIONS = ["Offline", "Online"];
+const BATCH_OPTIONS = {
+  Online: ["Morning", "Afternoon", "Evening", "Night"],
+  Offline: ["Morning", "Evening"],
+};
 
 // ── Default form state ────────────────────────────────────────────────────────
 const defaultForm = () => ({
@@ -75,7 +79,7 @@ const defaultForm = () => ({
   gender:"", height:"", weight:"", waist:"", hip:"", chest:"",
   arm:"", thigh:"", bloodGroup:"", bloodPressure:"", sugarLevel:"",
   bodyFat:"", neck:"", bmi:"", fitnessCategory:"",
-  goal:"", goalOther:"", membershipMode:"Offline",
+  goal:"", goalOther:"", membershipMode:"Offline", batch:"",
   profession:"", address:"", city:"", state:"", pincode:"",
   packages:"", duration:"", services:"No",
   startDate: "",
@@ -131,6 +135,10 @@ export const Register = () => {
 
     const initialAge = dobForInput ? calculateAgeFromDOB(dobForInput) : null;
 
+    const editMode = editData.membershipMode === "Online" ? "Online" : "Offline";
+    const allowedEditBatches = BATCH_OPTIONS[editMode];
+    const editBatch = editData.batch && allowedEditBatches.includes(editData.batch) ? editData.batch : "";
+
     setFormData({
       fullName:          editData.name        || "",
       age:               initialAge !== null ? String(initialAge) : "",
@@ -157,7 +165,8 @@ export const Register = () => {
       fitnessCategory:   editData.statusLevel   || "",
       goal:              editData.goal && GOAL_OPTIONS.includes(editData.goal) ? editData.goal : (editData.goal ? "Other" : ""),
       goalOther:         editData.goal && !GOAL_OPTIONS.includes(editData.goal) ? editData.goal : "",
-      membershipMode:    editData.membershipMode === "Online" ? "Online" : "Offline",
+      membershipMode:    editMode,
+      batch:             editBatch,
       profession:        editData.profession    || "",
       address:           addr,
       city,
@@ -226,6 +235,15 @@ export const Register = () => {
       }
     }
   }, [formData.height, formData.weight, formData.waist, formData.neck, formData.hip, formData.gender]);
+
+  // ── Auto-sync Age from DOB ─────────────────────────────────────────────────
+  useEffect(() => {
+    const nextAge = formData.dateOfBirth ? calculateAgeFromDOB(formData.dateOfBirth) : null;
+    const nextAgeStr = nextAge !== null ? String(nextAge) : "";
+    if (formData.age !== nextAgeStr) {
+      setFormData(prev => ({ ...prev, age: nextAgeStr }));
+    }
+  }, [formData.dateOfBirth, formData.age]);
 
   const handleChange = e => {
     const { name, value } = e.target;
@@ -332,6 +350,7 @@ export const Register = () => {
       fd.append("description",   formData.medicalConditions || "None");
       fd.append("goal",          formData.goal === "Other" ? formData.goalOther : formData.goal);
       fd.append("membershipMode", formData.membershipMode || "Offline");
+      fd.append("batch",          formData.batch || "");
       if (isEdit) {
         if (formData.packages)  fd.append("packages",  formData.packages);
         if (formData.duration)  fd.append("duration",  formData.duration);
@@ -407,25 +426,56 @@ export const Register = () => {
           <Input label="Custom Goal" name="goalOther" value={formData.goalOther} onChange={handleChange} placeholder="Describe the goal" />
         )}
         <Input label="Medical Conditions" name="medicalConditions" value={formData.medicalConditions} onChange={handleChange} placeholder="Any conditions (optional)" isTextArea />
-        <div className="mb-3">
-          <label className="block mb-1.5 text-sm font-semibold text-gray-700">Mode</label>
-          <div className="inline-flex w-full bg-white border-2 border-gray-200 rounded-xl p-1 gap-1">
-            {MODE_OPTIONS.map(mode => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setFormData(prev => ({ ...prev, membershipMode: mode }))}
-                className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
-                  formData.membershipMode === mode
-                    ? "bg-red-600 text-white shadow-sm"
-                    : "text-gray-600 hover:bg-gray-100"
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
+        <div>
+          <div className="mb-3">
+            <label className="block mb-1.5 text-sm font-semibold text-gray-700">Mode</label>
+            <div className="inline-flex w-full bg-white border-2 border-gray-200 rounded-xl p-1 gap-1">
+              {MODE_OPTIONS.map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setFormData(prev => (
+                    prev.membershipMode === mode
+                      ? prev
+                      : { ...prev, membershipMode: mode, batch: "" }
+                  ))}
+                  className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
+                    formData.membershipMode === mode
+                      ? "bg-red-600 text-white shadow-sm"
+                      : "text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-gray-400 mt-1">Select Offline or Online membership mode</p>
           </div>
-          <p className="text-[10px] text-gray-400 mt-1">Select Offline or Online membership mode</p>
+
+          <div className="mb-3">
+            <label className="block mb-1.5 text-sm font-semibold text-gray-700">Batch</label>
+            <div className={`grid ${formData.membershipMode === "Online" ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"} w-full bg-white border-2 border-gray-200 rounded-xl p-1 gap-1`}>
+              {(BATCH_OPTIONS[formData.membershipMode] || BATCH_OPTIONS.Offline).map(batchOpt => (
+                <button
+                  key={batchOpt}
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, batch: batchOpt }))}
+                  className={`py-2 px-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                    formData.batch === batchOpt
+                      ? "bg-red-600 text-white shadow-sm"
+                      : "text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  {batchOpt}
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-gray-400 mt-1">
+              {formData.membershipMode === "Online"
+                ? "Select Online batch (Morning, Afternoon, Evening, or Night)"
+                : "Select Offline batch (Morning or Evening)"}
+            </p>
+          </div>
         </div>
       </div>
     </>
@@ -591,6 +641,7 @@ export const Register = () => {
           <span>Name: <strong>{formData.fullName}</strong></span>
           {!isTrainer && <span>Phone: <strong>{formData.phoneNumber}</strong></span>}
           <span>Mode: <strong>{formData.membershipMode || "Offline"}</strong></span>
+          <span>Batch: <strong>{formData.batch || "—"}</strong></span>
           {formData.packages || formData.endDate ? (
             <>
               <span>Package: <strong>{formData.packages || "—"}</strong></span>

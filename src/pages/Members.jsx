@@ -218,6 +218,7 @@ const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBloc
             {getDisplayAge(member) !== null && <><span className="text-xs text-slate-500">{getDisplayAge(member)} yrs</span><span className="text-slate-300">·</span></>}
             <span className="text-xs text-slate-500">{member.gender}</span>
             {member.packages && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">{member.packages}</span></>}
+            {member.batch && <><span className="text-slate-300">·</span><span className="text-xs text-amber-700 font-medium">{member.batch} Batch</span></>}
             {member.startDate && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">Start: {new Date(member.startDate).toLocaleDateString('en-IN')}</span></>}
             {member.endDate && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">End: {new Date(member.endDate).toLocaleDateString('en-IN')}</span></>}
             {member.attendanceId && <><span className="text-slate-300">·</span><span className="text-xs text-blue-500 font-mono">ID:{member.attendanceId}</span></>}
