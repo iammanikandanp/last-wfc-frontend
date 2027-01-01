@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import toast, { Toaster } from 'react-hot-toast';
 import CustomBaseUrl from '../hooks/CustomBaseUrl';
 import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
@@ -8,9 +9,10 @@ import { isMemberBlocked } from '../utils/memberStatus';
 import { getDisplayAge } from '../utils/dateUtils';
 import {
   Plus, Search, X, User,
-  AlertCircle, CheckCircle, Clock, XCircle, Eye, Edit3, Trash2,
+  AlertCircle, CheckCircle, Clock, XCircle, Edit3, Trash2,
   RefreshCw, Phone,
-  Shield, ShieldOff, CreditCard, MessageCircle, Pause
+  Shield, ShieldOff, CreditCard, MessageCircle, Pause,
+  Send, ChevronDown, ChevronUp, Check
 } from 'lucide-react';
 
 import { getMemberWhatsAppMessage, handleWhatsAppClick, formatPhoneNumber } from '../utils/whatsappUtils';
@@ -179,7 +181,7 @@ const Avatar = ({ src, name, size = 'md' }) => {
   return <div className={`${sizeClass} ${color} rounded-full flex items-center justify-center text-white font-bold ring-2 ring-white shadow`}>{initials}</div>;
 };
 
-const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBlock }) => {
+const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBlock, isOnlineMode, onlineMessage }) => {
   const navigate = useNavigate();
   const { openImagePreview } = useImagePreview();
   const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
@@ -190,6 +192,7 @@ const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBloc
 
   const waMessage = getMemberWhatsAppMessage(member);
   const isValidPhone = !!formatPhoneNumber(member.phone);
+  const hasOnlineMsg = Boolean((onlineMessage || '').trim());
 
   return (
     <div
@@ -234,6 +237,31 @@ const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBloc
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 text-red-700">
             <ShieldOff size={10} /> Blocked
           </span>
+        )}
+        {!isTrainer && isOnlineMode && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              if (!hasOnlineMsg || !isValidPhone) return;
+              handleWhatsAppClick(member.phone, onlineMessage);
+            }}
+            disabled={!hasOnlineMsg || !isValidPhone}
+            className={`p-1.5 rounded-lg transition ${
+              hasOnlineMsg && isValidPhone
+                ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 cursor-pointer'
+                : 'text-slate-300 cursor-not-allowed'
+            }`}
+            title={
+              !hasOnlineMsg
+                ? 'Save a message above to send'
+                : !isValidPhone
+                  ? 'No valid registered mobile number'
+                  : 'Send saved message on WhatsApp'
+            }
+          >
+            <Send size={14} />
+          </button>
         )}
         {!isTrainer && waMessage && (
           <button onClick={e => { e.stopPropagation(); handleWhatsAppClick(member.phone, waMessage); }}
@@ -293,9 +321,17 @@ const Members = () => {
   const [renewTarget,  setRenewTarget]  = useState(null);
   const [blockEntries, setBlockEntries] = useState([]);
   const [page,         setPage]         = useState(() => Number(sessionStorage.getItem('membersListPage')) || 1);
+  const [savedOnlineMsg,   setSavedOnlineMsg]   = useState('');
+  const [draftOnlineMsg,   setDraftOnlineMsg]   = useState('');
+  const [msgExpanded,      setMsgExpanded]      = useState(false);
+  const [msgEditing,       setMsgEditing]       = useState(false);
+  const [msgSaving,        setMsgSaving]        = useState(false);
 
   const isFirstRender = useRef(true);
-  useEffect(() => { fetchMembers(); }, []);
+  useEffect(() => {
+    fetchMembers();
+    if (!isTrainer) fetchOnlineMessage();
+  }, []);
   useEffect(() => { sessionStorage.setItem('membersListPage', String(page)); }, [page]);
   useEffect(() => { sessionStorage.setItem('wfc_members_mode', modeFilter); }, [modeFilter]);
   useEffect(() => {
@@ -346,6 +382,54 @@ const Members = () => {
       console.error('Error fetching members:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchOnlineMessage = async () => {
+    try {
+      const res = await CustomBaseUrl.get('/online-message');
+      const msg = res.data?.data?.message || '';
+      setSavedOnlineMsg(msg);
+      setDraftOnlineMsg(msg);
+      setMsgEditing(!msg);
+    } catch (err) {
+      console.error('Failed to load online message:', err);
+    }
+  };
+
+  const handleSaveOnlineMessage = async () => {
+    const clean = (draftOnlineMsg || '').trim();
+    if (!clean) {
+      toast.error('Please enter a message or link');
+      return;
+    }
+    setMsgSaving(true);
+    try {
+      const res = await CustomBaseUrl.put('/online-message', { message: clean });
+      const msg = res.data?.data?.message || clean;
+      setSavedOnlineMsg(msg);
+      setDraftOnlineMsg(msg);
+      setMsgEditing(false);
+      toast.success('Message saved');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save message');
+    } finally {
+      setMsgSaving(false);
+    }
+  };
+
+  const handleDeleteOnlineMessage = async () => {
+    setMsgSaving(true);
+    try {
+      await CustomBaseUrl.delete('/online-message');
+      setSavedOnlineMsg('');
+      setDraftOnlineMsg('');
+      setMsgEditing(true);
+      toast.success('Message deleted');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to delete message');
+    } finally {
+      setMsgSaving(false);
     }
   };
 
@@ -468,6 +552,7 @@ const Members = () => {
 
   return (
     <div className="min-h-screen bg-slate-300 ">
+      <Toaster position="top-right" />
       <Navbar />
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-8">
 
@@ -536,6 +621,110 @@ const Members = () => {
           ))}
         </div>
 
+        {/* Collapsible Message Bar (Online Members only, Admin) */}
+        {!isTrainer && modeFilter === 'Online' && (
+          <div className="mb-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setMsgExpanded(prev => !prev)}
+              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-600 border border-red-100 flex-shrink-0">
+                  <Send size={11} /> Message
+                </span>
+                <span className="text-xs sm:text-sm text-slate-600 truncate">
+                  {savedOnlineMsg
+                    ? savedOnlineMsg
+                    : 'Click to add a message or session link for Online members'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {savedOnlineMsg && (
+                  <span className="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wide text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                    Saved
+                  </span>
+                )}
+                {msgExpanded ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+              </div>
+            </button>
+
+            {msgExpanded && (
+              <div className="px-4 pb-3.5 pt-2 border-t border-slate-100 bg-slate-50/60 space-y-2.5">
+                {!msgEditing && savedOnlineMsg ? (
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 bg-white rounded-xl border border-slate-200 p-3">
+                    <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap break-all flex-1">
+                      {savedOnlineMsg}
+                    </p>
+                    <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-start">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftOnlineMsg(savedOnlineMsg);
+                          setMsgEditing(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer"
+                      >
+                        <Edit3 size={12} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={msgSaving}
+                        onClick={handleDeleteOnlineMessage}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <textarea
+                      rows={3}
+                      value={draftOnlineMsg}
+                      onChange={e => setDraftOnlineMsg(e.target.value)}
+                      placeholder="Paste message, Google Meet link, website URL, or workout session link…"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent resize-y"
+                    />
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {savedOnlineMsg && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftOnlineMsg(savedOnlineMsg);
+                              setMsgEditing(false);
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={msgSaving}
+                            onClick={handleDeleteOnlineMessage}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition disabled:opacity-50 cursor-pointer"
+                          >
+                            <Trash2 size={12} /> Delete
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        disabled={msgSaving || !draftOnlineMsg.trim()}
+                        onClick={handleSaveOnlineMessage}
+                        className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-700 transition disabled:opacity-40 cursor-pointer shadow-sm"
+                      >
+                        <Check size={13} /> {msgSaving ? 'Saving…' : 'Save / OK'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
             <WfcSectionLoader label="Loading members…" />
@@ -558,6 +747,8 @@ const Members = () => {
                   onRenew={setRenewTarget}
                   isBlocked={isMemberBlocked(member, blockEntries)}
                   onToggleBlock={handleBlockToggle}
+                  isOnlineMode={modeFilter === 'Online'}
+                  onlineMessage={savedOnlineMsg}
                 />
               ))}
             </div>
