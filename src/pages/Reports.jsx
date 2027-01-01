@@ -958,7 +958,10 @@ export default function Reports() {
                 ) : tableRows.map((p, i) => (
                   <tr key={p._id || i} className={`hover:bg-slate-50 transition ${p.balanceAmount > 0 ? 'bg-amber-50/40' : ''}`}>
                     <td className="px-3 py-2.5 text-slate-400 font-mono text-[10px]">{(tablePage - 1) * TABLE_PER + i + 1}</td>
-                    <td className="px-3 py-2.5 font-semibold text-slate-800 whitespace-nowrap">{p.memberName || '—'}</td>
+                    <td className="px-3 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
+                      <div>{p.memberName || '—'}</div>
+                      {p.invoiceNo && <div className="text-[10px] font-mono font-normal text-slate-400">{p.invoiceNo}</div>}
+                    </td>
                     <td className="px-3 py-2.5 text-slate-400">{p.memberPhone || '—'}</td>
                     <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{p.package || '—'}</td>
                     <td className="px-3 py-2.5 font-bold text-emerald-600 whitespace-nowrap">{rupee(p.finalAmount || p.amount)}</td>
