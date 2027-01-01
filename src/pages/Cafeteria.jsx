@@ -307,16 +307,13 @@ const QuickCafeteriaPaymentModal = ({ target, openImagePreview, onSave, onClose 
 
   const numAmount = round2(Number(amount || 0));
   const newRemaining = round2(Math.max(0, currentBalance - numAmount));
+  const extraAdvance = round2(Math.max(0, numAmount - currentBalance));
 
   const handleUpdate = async (e) => {
     e.preventDefault();
     if (submittingRef.current || loading) return;
     if (numAmount <= 0) {
       setErrMsg('Please enter a valid payment amount greater than ₹0');
-      return;
-    }
-    if (currentBalance > 0 && numAmount > currentBalance) {
-      setErrMsg(`Amount cannot exceed the remaining balance of ₹${currentBalance.toLocaleString('en-IN')}`);
       return;
     }
 
@@ -333,7 +330,11 @@ const QuickCafeteriaPaymentModal = ({ target, openImagePreview, onSave, onClose 
         clientRequestId: reqIdRef.current,
       });
       reqIdRef.current = makeReqId(`pay_${target.memberId}`);
-      toast.success(`₹${numAmount.toLocaleString('en-IN')} cafeteria payment recorded`);
+      toast.success(
+        extraAdvance > 0
+          ? `₹${numAmount.toLocaleString('en-IN')} recorded (₹${extraAdvance.toLocaleString('en-IN')} saved as Advance Balance)`
+          : `₹${numAmount.toLocaleString('en-IN')} cafeteria payment recorded`
+      );
       await onSave();
       onClose();
     } catch (err) {
@@ -390,14 +391,14 @@ const QuickCafeteriaPaymentModal = ({ target, openImagePreview, onSave, onClose 
               </span>
             </div>
             <div className="flex justify-between items-center mt-2 pt-2 border-t border-slate-200/70">
-              <span className="text-xs text-slate-500 font-semibold">Current Outstanding:</span>
+              <span className="text-xs text-slate-500 font-semibold">Total Pending Amount:</span>
               <span className="text-sm font-black text-rose-600">₹{currentBalance.toLocaleString('en-IN')}</span>
             </div>
           </div>
 
           <div>
             <div className="flex justify-between items-center mb-1">
-              <label className="text-xs font-bold text-slate-700">Amount Being Collected Now (₹)</label>
+              <label className="text-xs font-bold text-slate-700">Received Amount (₹)</label>
               {currentBalance > 0 && (
                 <button
                   type="button"
@@ -414,7 +415,6 @@ const QuickCafeteriaPaymentModal = ({ target, openImagePreview, onSave, onClose 
                 type="number"
                 min="0.01"
                 step="any"
-                max={currentBalance > 0 ? currentBalance : undefined}
                 value={amount}
                 onChange={e => setAmount(e.target.value)}
                 placeholder="0"
@@ -424,20 +424,28 @@ const QuickCafeteriaPaymentModal = ({ target, openImagePreview, onSave, onClose 
             </div>
           </div>
 
-          {numAmount > 0 && (
-            <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-xs space-y-1">
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Collecting Now:</span>
-                <span className="font-bold text-emerald-700">₹{numAmount.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between items-center text-slate-600">
-                <span>New Remaining Balance:</span>
-                <span className={`font-bold ${newRemaining === 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                  {newRemaining === 0 ? '₹0 (All Cleared ✅)' : `₹${newRemaining.toLocaleString('en-IN')}`}
-                </span>
-              </div>
+          <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-xs space-y-1">
+            <div className="flex justify-between items-center text-slate-600">
+              <span>Total Pending Amount:</span>
+              <span className="font-bold text-slate-800">₹{currentBalance.toLocaleString('en-IN')}</span>
             </div>
-          )}
+            <div className="flex justify-between items-center text-slate-600">
+              <span>Received Amount:</span>
+              <span className="font-bold text-emerald-700">₹{numAmount.toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between items-center text-slate-600">
+              <span>Remaining Pending Amount:</span>
+              <span className={`font-bold ${newRemaining === 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                {newRemaining === 0 ? '₹0 (All Cleared ✅)' : `₹${newRemaining.toLocaleString('en-IN')}`}
+              </span>
+            </div>
+            <div className="flex justify-between items-center text-slate-600 pt-1 border-t border-emerald-100">
+              <span>Extra Amount / Advance Balance:</span>
+              <span className={`font-bold ${extraAdvance > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                {extraAdvance > 0 ? `+ ₹${extraAdvance.toLocaleString('en-IN')}` : '₹0'}
+              </span>
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1645,7 +1653,9 @@ export default function Cafeteria() {
               </div>
               <div className="flex items-center gap-5">
                 <div className="text-right">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Current Balance</p>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-0.5">
+                    {activeHistoryMember.balance > 0 ? 'Advance Balance' : activeHistoryMember.balance < 0 ? 'Pending Balance' : 'Current Balance'}
+                  </p>
                   <p className={`text-xl font-black ${activeHistoryMember.balance < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
                     {activeHistoryMember.balance < 0 ? `- ${rupee(Math.abs(activeHistoryMember.balance))}` : activeHistoryMember.balance > 0 ? `+ ${rupee(activeHistoryMember.balance)}` : '₹0'}
                   </p>
@@ -1714,7 +1724,19 @@ export default function Cafeteria() {
                           : tx.quantity}
                       </td>
                       <td className="py-3 pr-3 text-slate-600 align-top">{rupee(tx.totalAmount)}</td>
-                      <td className="py-3 pr-3 text-emerald-600 font-medium align-top">{rupee(tx.paidAmount)}</td>
+                      <td className="py-3 pr-3 text-emerald-600 font-medium align-top">
+                        {rupee(tx.paidAmount)}
+                        {(tx.previousBalanceUsed || 0) > 0 && (
+                          <span className="block text-[10px] text-emerald-600 font-semibold mt-0.5 whitespace-nowrap">
+                            ({rupee(tx.previousBalanceUsed)} from advance)
+                          </span>
+                        )}
+                        {(tx.settledByLater || 0) > 0 && (
+                          <span className="block text-[10px] text-slate-500 font-medium mt-0.5 whitespace-nowrap">
+                            ({rupee(tx.settledByLater)} settled later)
+                          </span>
+                        )}
+                      </td>
                       <td className={`py-3 pr-3 font-medium align-top ${txRemaining > 0 ? 'text-rose-600' : 'text-slate-600'}`}>
                         {txRemaining > 0 ? `- ${rupee(txRemaining)}` : '₹0'}
                       </td>
