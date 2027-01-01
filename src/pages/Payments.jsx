@@ -1525,7 +1525,11 @@ const Payments = () => {
                             )}
                             <div>
                               <p className="font-semibold text-slate-800 whitespace-nowrap">{p.memberName || '—'}</p>
-                              {!isTrainer && p.memberPhone && <p className="text-[10px] text-slate-400">{p.memberPhone}</p>}
+                              <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                                {!isTrainer && p.memberPhone && <span>{p.memberPhone}</span>}
+                                {!isTrainer && p.memberPhone && p.invoiceNo && <span>·</span>}
+                                {p.invoiceNo && <span className="font-mono">{p.invoiceNo}</span>}
+                              </div>
                             </div>
                           </div>
                         </td>

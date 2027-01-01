@@ -2383,7 +2383,10 @@ const MemberProfile = () => {
                       {payments.slice().sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0)).map(p => (
                         <React.Fragment key={p._id}>
                           <tr className="border-b border-slate-100 hover:bg-slate-50 transition">
-                            <td className="py-4 px-4 text-slate-600">{new Date(p.createdAt || p.issuedDate || p.startDate).toLocaleDateString('en-IN')}</td>
+                            <td className="py-4 px-4 text-slate-600">
+                              <div>{new Date(p.createdAt || p.issuedDate || p.startDate).toLocaleDateString('en-IN')}</div>
+                              {p.invoiceNo && <div className="text-[10px] font-mono text-slate-400 mt-0.5">{p.invoiceNo}</div>}
+                            </td>
                             <td className="py-4 px-4 text-slate-800 font-bold">
                               {p.package}
                               {p.isRenewal && <span className="ml-2 bg-violet-100 text-violet-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Renewal</span>}
