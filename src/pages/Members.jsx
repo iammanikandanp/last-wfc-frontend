@@ -6,13 +6,12 @@ import Navbar from '../components/Navbar';
 import { WfcSectionLoader } from '../components/WfcLoader';
 import Pagination from '../components/Pagination';
 import { isMemberBlocked } from '../utils/memberStatus';
-import { getDisplayAge } from '../utils/dateUtils';
 import {
   Plus, Search, X, User,
-  AlertCircle, CheckCircle, Clock, XCircle, Edit3, Trash2,
+  CheckCircle, Clock, XCircle, Edit3, Trash2,
   RefreshCw, Phone,
   Shield, ShieldOff, CreditCard, MessageCircle, Pause,
-  Send, ChevronDown, ChevronUp, Check
+  Send, ChevronDown, ChevronUp, Check, MoreVertical
 } from 'lucide-react';
 
 import { getMemberWhatsAppMessage, handleWhatsAppClick, formatPhoneNumber } from '../utils/whatsappUtils';
@@ -153,6 +152,39 @@ const RenewModal = ({ member, onClose }) => {
 
 // ── Member status helpers ─────────────────────────────────────────────────────
 
+const getBatchBadge = (batch, mode) => {
+  const raw = String(batch || '').trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  // Do not show Afternoon or Night batches
+  if (lower === 'afternoon' || lower === 'night') return null;
+
+  if (mode === 'Online') {
+    if (lower === 'morning') {
+      return { label: 'Morning', classes: 'bg-blue-100 text-blue-700 border-blue-200' };
+    }
+    if (lower === 'mid morning' || lower === 'mid-morning') {
+      return { label: 'Mid-Morning', classes: 'bg-purple-100 text-purple-700 border-purple-200' };
+    }
+    if (lower === 'evening') {
+      return { label: 'Evening', classes: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
+    }
+    return null;
+  }
+
+  // Offline batches
+  if (lower === 'morning') {
+    return { label: 'Morning', classes: 'bg-yellow-100 text-yellow-800 border-yellow-300' };
+  }
+  if (lower === 'evening') {
+    return { label: 'Evening', classes: 'bg-orange-100 text-orange-700 border-orange-200' };
+  }
+  if (lower === 'both') {
+    return { label: 'Both', classes: 'bg-slate-100 text-slate-700 border-slate-300' };
+  }
+  return null;
+};
+
 const getMembershipStatus = (endDate, member = null) => {
   if (member?.isOnHold || member?.status === 'hold') {
     const days = member.frozenRemainingDays ?? 0;
@@ -160,14 +192,40 @@ const getMembershipStatus = (endDate, member = null) => {
       label: `On Hold (${days}d frozen)`,
       color: 'bg-blue-100 text-blue-700',
       dot: 'bg-blue-500',
-      icon: Pause
+      icon: Pause,
     };
   }
-  if (!endDate) return { label: 'New', color: 'bg-sky-100 text-sky-700', dot: 'bg-sky-500', icon: User };
+  if (!endDate) {
+    return {
+      label: 'New',
+      color: 'bg-sky-100 text-sky-700',
+      dot: 'bg-sky-500',
+      icon: User,
+    };
+  }
   const diffDays = Math.ceil((new Date(endDate) - new Date()) / (1000 * 60 * 60 * 24));
-  if (diffDays < 0)  return { label: 'Expired',             color: 'bg-red-100 text-red-700',     dot: 'bg-red-500',     icon: XCircle };
-  if (diffDays <= 7) return { label: `Expires in ${diffDays}d`, color: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500', icon: Clock };
-  return                    { label: `${diffDays} days remaining`, color: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500', icon: CheckCircle };
+  if (diffDays < 0) {
+    return {
+      label: 'Expired',
+      color: 'bg-red-100 text-red-700',
+      dot: 'bg-red-500',
+      icon: XCircle,
+    };
+  }
+  if (diffDays <= 7) {
+    return {
+      label: `${diffDays} Days`,
+      color: 'bg-amber-100 text-amber-700',
+      dot: 'bg-amber-500',
+      icon: Clock,
+    };
+  }
+  return {
+    label: `${diffDays} Days`,
+    color: 'bg-emerald-100 text-emerald-700',
+    dot: 'bg-emerald-500',
+    icon: CheckCircle,
+  };
 };
 
 const Avatar = ({ src, name, size = 'md' }) => {
@@ -189,17 +247,51 @@ const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBloc
   const status = getMembershipStatus(member.endDate, member);
   const StatusIcon = status.icon;
   const hasPhoto = !!member.images?.profileImage;
+  const memberMode = member?.membershipMode === 'Online' ? 'Online' : 'Offline';
+  const batchBadge = getBatchBadge(member.batch, memberMode);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const actionsRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (event) => {
+      if (actionsRef.current && !actionsRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [menuOpen]);
 
   const waMessage = getMemberWhatsAppMessage(member);
   const isValidPhone = !!formatPhoneNumber(member.phone);
   const hasOnlineMsg = Boolean((onlineMessage || '').trim());
 
+  const metaParts = [];
+  if (member.packages) metaParts.push(<span key="pkg" className="text-xs text-slate-500 truncate">{member.packages}</span>);
+  if (member.startDate) metaParts.push(<span key="start" className="text-xs text-slate-500 truncate">Start: {new Date(member.startDate).toLocaleDateString('en-IN')}</span>);
+  if (member.endDate) metaParts.push(<span key="end" className="text-xs text-slate-500 truncate">End: {new Date(member.endDate).toLocaleDateString('en-IN')}</span>);
+  if (member.attendanceId) metaParts.push(<span key="att" className="text-xs text-blue-500 font-mono">ID:{member.attendanceId}</span>);
+  if (!isTrainer && member.phone) {
+    metaParts.push(
+      <span key="phone" className="text-xs text-slate-500 flex items-center gap-1">
+        <Phone size={11} className="text-slate-400" />{member.phone}
+      </span>
+    );
+  }
+
   return (
     <div
       onClick={() => navigate(`/members/${member._id}`)}
-      className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md hover:border-slate-200 transition-all duration-200 group cursor-pointer"
+      className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 hover:shadow-md hover:border-slate-200 transition-all duration-200 group cursor-pointer"
     >
-      <div className="flex items-center gap-4 flex-1 min-w-0">
+      {/* Left: Avatar + Name + Batch Badge + Metadata */}
+      <div className="flex items-center gap-3.5 flex-1 min-w-0">
         <div
           className="relative flex-shrink-0 cursor-pointer"
           onClick={e => {
@@ -216,77 +308,162 @@ const MemberCard = ({ member, onEdit, onDelete, onRenew, isBlocked, onToggleBloc
           <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${status.dot}`} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-semibold text-slate-900 truncate group-hover:text-red-600 transition-colors">{member.name}</p>
-          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            {getDisplayAge(member) !== null && <><span className="text-xs text-slate-500">{getDisplayAge(member)} yrs</span><span className="text-slate-300">·</span></>}
-            <span className="text-xs text-slate-500">{member.gender}</span>
-            {member.packages && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">{member.packages}</span></>}
-            {member.batch && <><span className="text-slate-300">·</span><span className="text-xs text-amber-700 font-medium">{member.batch} Batch</span></>}
-            {member.startDate && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">Start: {new Date(member.startDate).toLocaleDateString('en-IN')}</span></>}
-            {member.endDate && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 truncate">End: {new Date(member.endDate).toLocaleDateString('en-IN')}</span></>}
-            {member.attendanceId && <><span className="text-slate-300">·</span><span className="text-xs text-blue-500 font-mono">ID:{member.attendanceId}</span></>}
-            {!isTrainer && member.phone && <><span className="text-slate-300">·</span><span className="text-xs text-slate-500 flex items-center gap-1"><Phone size={11} className="text-slate-400" />{member.phone}</span></>}
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-semibold text-slate-900 truncate group-hover:text-red-600 transition-colors">{member.name}</p>
+            {batchBadge && (
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold leading-tight flex-shrink-0 ${batchBadge.classes}`}>
+                [{batchBadge.label}]
+              </span>
+            )}
+            {isBlocked && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 text-red-700 flex-shrink-0">
+                <ShieldOff size={10} /> Blocked
+              </span>
+            )}
           </div>
+          {metaParts.length > 0 && (
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              {metaParts.map((part, idx) => (
+                <React.Fragment key={part.key}>
+                  {idx > 0 && <span className="text-slate-300">·</span>}
+                  {part}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-      <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap mt-2 sm:mt-0 flex-shrink-0">
+
+      {/* Right: Compact Status Badge + Sliding 3-Dot Action Menu */}
+      <div className="flex items-center justify-between sm:justify-end gap-2 flex-shrink-0">
         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${status.color}`}>
           <StatusIcon size={10} />{status.label}
         </span>
-        {isBlocked && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 text-red-700">
-            <ShieldOff size={10} /> Blocked
-          </span>
-        )}
-        {!isTrainer && isOnlineMode && (
+
+        {/* Far Right: Compact Sliding Horizontal Action Bar + Three-Dot Toggle */}
+        <div
+          ref={actionsRef}
+          className="flex items-center justify-end gap-1.5 relative max-w-full"
+          onClick={e => e.stopPropagation()}
+        >
+          <div
+            className={`overflow-hidden transition-all duration-300 ease-out flex items-center ${
+              menuOpen
+                ? 'max-w-[260px] sm:max-w-[320px] opacity-100 translate-x-0 pointer-events-auto'
+                : 'max-w-0 opacity-0 translate-x-4 pointer-events-none'
+            }`}
+          >
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-1.5 py-1 shadow-sm overflow-x-auto max-w-full">
+              {!isTrainer && isOnlineMode && (
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (!hasOnlineMsg || !isValidPhone) return;
+                    handleWhatsAppClick(member.phone, onlineMessage);
+                    setMenuOpen(false);
+                  }}
+                  disabled={!hasOnlineMsg || !isValidPhone}
+                  className={`p-1.5 rounded-lg transition flex-shrink-0 ${
+                    hasOnlineMsg && isValidPhone
+                      ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 cursor-pointer'
+                      : 'text-slate-300 cursor-not-allowed'
+                  }`}
+                  title={
+                    !hasOnlineMsg
+                      ? 'Save a message above to send'
+                      : !isValidPhone
+                        ? 'No valid registered mobile number'
+                        : 'Send saved message on WhatsApp'
+                  }
+                >
+                  <Send size={14} />
+                </button>
+              )}
+              {!isTrainer && waMessage && (
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleWhatsAppClick(member.phone, waMessage);
+                    setMenuOpen(false);
+                  }}
+                  disabled={!isValidPhone}
+                  className={`p-1.5 rounded-lg transition flex-shrink-0 ${isValidPhone ? 'text-green-500 hover:text-green-600 hover:bg-green-50' : 'text-slate-300 cursor-not-allowed'}`}
+                  title={isValidPhone ? 'Send WhatsApp Message' : 'No valid phone number'}
+                >
+                  <MessageCircle size={14} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onToggleBlock(member);
+                  setMenuOpen(false);
+                }}
+                className={`p-1.5 rounded-lg transition flex-shrink-0 ${isBlocked ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-slate-500 hover:text-red-600 hover:bg-red-50'}`}
+                title={isBlocked ? 'Unblock member' : 'Block member'}
+              >
+                {isBlocked ? <ShieldOff size={14} /> : <Shield size={14} />}
+              </button>
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onRenew(member);
+                  setMenuOpen(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-violet-600 hover:bg-violet-50 transition flex-shrink-0"
+                title="Renew membership"
+              >
+                <RefreshCw size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onEdit(member);
+                  setMenuOpen(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition flex-shrink-0"
+                title="Edit member"
+              >
+                <Edit3 size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onDelete(member);
+                  setMenuOpen(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 transition flex-shrink-0"
+                title="Delete member"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          </div>
+
           <button
             type="button"
+            aria-label="Member actions"
+            aria-expanded={menuOpen}
             onClick={e => {
               e.stopPropagation();
-              if (!hasOnlineMsg || !isValidPhone) return;
-              handleWhatsAppClick(member.phone, onlineMessage);
+              setMenuOpen(prev => !prev);
             }}
-            disabled={!hasOnlineMsg || !isValidPhone}
-            className={`p-1.5 rounded-lg transition ${
-              hasOnlineMsg && isValidPhone
-                ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 cursor-pointer'
-                : 'text-slate-300 cursor-not-allowed'
+            className={`p-2 rounded-xl transition flex-shrink-0 cursor-pointer ${
+              menuOpen
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
             }`}
-            title={
-              !hasOnlineMsg
-                ? 'Save a message above to send'
-                : !isValidPhone
-                  ? 'No valid registered mobile number'
-                  : 'Send saved message on WhatsApp'
-            }
+            title="Actions"
           >
-            <Send size={14} />
+            <MoreVertical size={17} />
           </button>
-        )}
-        {!isTrainer && waMessage && (
-          <button onClick={e => { e.stopPropagation(); handleWhatsAppClick(member.phone, waMessage); }}
-            disabled={!isValidPhone}
-            className={`p-1.5 rounded-lg transition ${isValidPhone ? 'text-green-500 hover:text-green-600 hover:bg-green-50' : 'text-slate-300 cursor-not-allowed'}`}
-            title={isValidPhone ? 'Send WhatsApp Message' : 'No valid phone number'}>
-            <MessageCircle size={14} />
-          </button>
-        )}
-        <button onClick={e => { e.stopPropagation(); onToggleBlock(member); }}
-          className={`p-1.5 rounded-lg transition ${isBlocked ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-slate-400 hover:text-red-600 hover:bg-red-50'}`} title={isBlocked ? 'Unblock member' : 'Block member'}>
-          {isBlocked ? <ShieldOff size={14} /> : <Shield size={14} />}
-        </button>
-        <button onClick={e => { e.stopPropagation(); onRenew(member); }}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 transition" title="Renew membership">
-          <RefreshCw size={14} />
-        </button>
-        <button onClick={e => { e.stopPropagation(); onEdit(member); }}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition" title="Edit member">
-          <Edit3 size={14} />
-        </button>
-        <button onClick={e => { e.stopPropagation(); onDelete(member); }}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition" title="Delete member">
-          <Trash2 size={14} />
-        </button>
+        </div>
       </div>
     </div>
   );
@@ -554,42 +731,37 @@ const Members = () => {
     <div className="min-h-screen bg-slate-300 ">
       <Toaster position="top-right" />
       <Navbar />
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-8">
-
-        {/* Centered Offline | Online Toggle */}
-        <div className="flex justify-center mb-5">
-          <div className="inline-flex items-center bg-white border border-slate-200 rounded-full p-1 shadow-sm">
-            {['Offline', 'Online'].map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setModeFilter(mode)}
-                className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                  modeFilter === mode
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-5 gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Members</h1>
             <p className="text-slate-500 text-sm mt-0.5">{modeMembers.length} {modeFilter.toLowerCase()} registered · {blockedCount} blocked</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:w-auto">
-            <button onClick={() => navigate('/payments')}
-              className="flex-1 sm:flex-none flex justify-center items-center gap-2 bg-emerald-600 text-white px-4 py-2.5 rounded-xl hover:bg-emerald-700 active:scale-95 transition-all text-sm font-semibold shadow-sm">
-              <CreditCard size={15} /> <span className="hidden sm:inline">Payments</span><span className="sm:hidden">Pay</span>
-            </button>
             <button onClick={() => navigate('/register')}
-              className="flex-1 sm:flex-none flex justify-center items-center gap-2 bg-red-600 text-white px-4 py-2.5 rounded-xl hover:bg-red-700 active:scale-95 transition-all text-sm font-semibold shadow-sm">
+              className="flex justify-center items-center gap-1.5 bg-red-600 text-white px-4 py-2 rounded-xl hover:bg-red-700 active:scale-95 transition-all text-sm font-semibold shadow-sm cursor-pointer">
               <Plus size={16} /> <span className="hidden sm:inline">Add Member</span><span className="sm:hidden">Add</span>
             </button>
+            <button onClick={() => navigate('/payments')}
+              className="flex justify-center items-center gap-1.5 bg-emerald-600 text-white px-4 py-2 rounded-xl hover:bg-emerald-700 active:scale-95 transition-all text-sm font-semibold shadow-sm cursor-pointer">
+              <CreditCard size={15} /> <span className="hidden sm:inline">Payments</span><span className="sm:hidden">Pay</span>
+            </button>
+            <div className="inline-flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
+              {['Offline', 'Online'].map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setModeFilter(mode)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                    modeFilter === mode
+                      ? 'bg-red-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

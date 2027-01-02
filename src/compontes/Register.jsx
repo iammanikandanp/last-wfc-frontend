@@ -1,10 +1,24 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import CustomBaseUrl from "../hooks/CustomBaseUrl";
 import toast, { Toaster } from "react-hot-toast";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Upload, X, ArrowLeft, Check, User, CreditCard } from "lucide-react";
 import AddPayment from "../pages/AddPayment";
 import { toLocalDateStr, calculateAgeFromDOB, isFutureDob } from "../utils/dateUtils";
+import {
+  HEIGHT_UNITS,
+  WEIGHT_UNITS,
+  MEASUREMENT_UNITS,
+  HEIGHT_TO_CM,
+  WEIGHT_TO_KG,
+  MEASUREMENT_TO_CM,
+  MEASUREMENT_FIELDS,
+  toCanonical,
+  fromCanonical,
+  convertUnitValue,
+  calculateBMIResult,
+  calculateBodyFatResult,
+} from "../utils/measurementUtils";
 
 // ── Reusable components ───────────────────────────────────────────────────────
 const Input = ({ label, required = false, isTextArea, ...props }) => (
@@ -30,6 +44,46 @@ const Select = ({ label, name, value, onChange, options, required = false }) => 
       <option value="" disabled hidden>Select…</option>
       {options.map(o => <option key={o} value={o}>{o}</option>)}
     </select>
+  </div>
+);
+
+const SplitUnitInput = ({
+  label,
+  name,
+  value,
+  onValueChange,
+  unit,
+  onUnitChange,
+  unitOptions,
+  placeholder,
+  ariaUnitLabel,
+}) => (
+  <div className="mb-3">
+    <label className="block mb-1.5 text-sm font-semibold text-gray-700">{label}</label>
+    <div className="flex w-full bg-white border-2 border-gray-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-red-400 focus-within:border-transparent transition">
+      <input
+        type="number"
+        step="any"
+        min="0"
+        name={name}
+        value={value}
+        onChange={(e) => onValueChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full min-w-0 flex-1 px-3 py-3 text-sm bg-white focus:outline-none"
+      />
+      <select
+        aria-label={ariaUnitLabel || `${label} unit`}
+        value={unit}
+        onChange={(e) => onUnitChange(e.target.value)}
+        className="flex-shrink-0 border-l border-gray-200 bg-gray-50 hover:bg-gray-100 px-2.5 sm:px-3 py-3 text-xs sm:text-sm font-semibold text-gray-700 focus:outline-none cursor-pointer transition"
+      >
+        {unitOptions.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
   </div>
 );
 
@@ -76,8 +130,12 @@ const BATCH_OPTIONS = {
 const defaultForm = () => ({
   fullName:"", age:"", dateOfBirth:"", phoneNumber:"", email:"",
   emergencyContact:"", medicalConditions:"", attendanceId:"",
-  gender:"", height:"", weight:"", waist:"", hip:"", chest:"",
-  arm:"", thigh:"", bloodGroup:"", bloodPressure:"", sugarLevel:"",
+  gender:"",
+  height:"", heightUnit:"cm",
+  weight:"", weightUnit:"kg",
+  measurementUnit:"cm",
+  waist:"", hip:"", chest:"", arm:"", thigh:"",
+  bloodGroup:"", bloodPressure:"", sugarLevel:"",
   bodyFat:"", neck:"", bmi:"", fitnessCategory:"",
   goal:"", goalOther:"", membershipMode:"Offline", batch:"",
   profession:"", address:"", city:"", state:"", pincode:"",
@@ -101,10 +159,20 @@ export const Register = () => {
   );
   const [currentMember, setCurrentMember] = useState(editData || null);
   const [step,        setStep]        = useState(1);
-  const [bmiStatus,   setBmiStatus]   = useState("");
-  const [bodyFatStatus, setBodyFatStatus] = useState(""); // auto from Navy formula
   const [isSubmitting,setIsSubmitting]= useState(false);
   const [formData,    setFormData]    = useState(defaultForm());
+
+  // Stores high-precision canonical values (cm / kg) to avoid rounding errors during unit switches
+  const canonicalRef = useRef({
+    height: null,
+    weight: null,
+    waist: null,
+    neck: null,
+    hip: null,
+    chest: null,
+    arm: null,
+    thigh: null,
+  });
 
   // imageFiles: new File objects chosen by user (null = keep existing)
   const [imageFiles, setImageFiles]   = useState({
@@ -139,6 +207,27 @@ export const Register = () => {
     const allowedEditBatches = BATCH_OPTIONS[editMode];
     const editBatch = editData.batch && allowedEditBatches.includes(editData.batch) ? editData.batch : "";
 
+    const savedHeightUnit = HEIGHT_UNITS.some((u) => u.value === editData.heightUnit) ? editData.heightUnit : "cm";
+    const savedWeightUnit = WEIGHT_UNITS.some((u) => u.value === editData.weightUnit) ? editData.weightUnit : "kg";
+    const savedMeasUnit   = MEASUREMENT_UNITS.some((u) => u.value === editData.measurementUnit) ? editData.measurementUnit : "cm";
+
+    const parseCanonicalNum = (v) => {
+      if (v === "" || v === null || v === undefined) return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    canonicalRef.current = {
+      height: parseCanonicalNum(editData.height),
+      weight: parseCanonicalNum(editData.weight),
+      waist:  parseCanonicalNum(editData.waist),
+      neck:   parseCanonicalNum(editData.neck),
+      hip:    parseCanonicalNum(editData.hip),
+      chest:  parseCanonicalNum(editData.chest),
+      arm:    parseCanonicalNum(editData.arm),
+      thigh:  parseCanonicalNum(editData.thigh),
+    };
+
     setFormData({
       fullName:          editData.name        || "",
       age:               initialAge !== null ? String(initialAge) : "",
@@ -149,18 +238,21 @@ export const Register = () => {
       medicalConditions: editData.description || "",
       attendanceId:      editData.attendanceId|| "",
       gender:            editData.gender      || "",
-      height:            String(editData.height || ""),
-      weight:            String(editData.weight || ""),
-      waist:             String(editData.waist  || ""),
-      hip:               String(editData.hip    || ""),
-      chest:             "",
-      arm:               "",
-      thigh:             "",
+      height:            fromCanonical(canonicalRef.current.height, savedHeightUnit, HEIGHT_TO_CM, "cm", 4),
+      heightUnit:        savedHeightUnit,
+      weight:            fromCanonical(canonicalRef.current.weight, savedWeightUnit, WEIGHT_TO_KG, "kg", 4),
+      weightUnit:        savedWeightUnit,
+      measurementUnit:   savedMeasUnit,
+      waist:             fromCanonical(canonicalRef.current.waist,  savedMeasUnit, MEASUREMENT_TO_CM, "cm", 4),
+      hip:               fromCanonical(canonicalRef.current.hip,    savedMeasUnit, MEASUREMENT_TO_CM, "cm", 4),
+      chest:             fromCanonical(canonicalRef.current.chest,  savedMeasUnit, MEASUREMENT_TO_CM, "cm", 4),
+      arm:               fromCanonical(canonicalRef.current.arm,    savedMeasUnit, MEASUREMENT_TO_CM, "cm", 4),
+      thigh:             fromCanonical(canonicalRef.current.thigh,  savedMeasUnit, MEASUREMENT_TO_CM, "cm", 4),
       bloodGroup:        editData.bloodGroup    || "",
       bloodPressure:     editData.bloodPressure || "",
       sugarLevel:        editData.sugarLevel    || "",
       bodyFat:           String(editData.bodyFat || ""),
-      neck:              String(editData.neck    || ""),
+      neck:              fromCanonical(canonicalRef.current.neck,   savedMeasUnit, MEASUREMENT_TO_CM, "cm", 4),
       bmi:               String(editData.bmi     || ""),
       fitnessCategory:   editData.statusLevel   || "",
       goal:              editData.goal && GOAL_OPTIONS.includes(editData.goal) ? editData.goal : (editData.goal ? "Other" : ""),
@@ -189,52 +281,93 @@ export const Register = () => {
     });
   }, []); // run once on mount only
 
-  // ── BMI + Body Fat auto-calc ─────────────────────────────────────────────────
-  useEffect(() => {
-    const h   = parseFloat(formData.height);   // cm
-    const w   = parseFloat(formData.weight);   // kg
-    const hM  = h / 100;                       // metres
-
-    // ── BMI ──────────────────────────────────────────────────────────────────
-    if (h > 0 && w > 0) {
-      const bmi = (w / (hM * hM)).toFixed(1);
-      const cat = bmi < 18.5 ? "Underweight" : bmi < 25 ? "Normal" : bmi < 30 ? "Overweight" : "Obese";
-      setBmiStatus(cat);
-      setFormData(prev => ({ ...prev, bmi }));
+  // ── Canonical values + live BMI / Body Fat calculations ───────────────────
+  const getCanonicalValue = (field, unit, factorMap, fallbackUnit) => {
+    if (canonicalRef.current[field] !== null && canonicalRef.current[field] !== undefined) {
+      return canonicalRef.current[field];
     }
+    return toCanonical(formData[field], unit, factorMap, fallbackUnit);
+  };
 
-    // ── Body Fat % — U.S. Navy circumference method ───────────────────────────
-    // Male:   %BF = 495 / (1.0324 − 0.19077×log10(waist−neck) + 0.15456×log10(height)) − 450
-    // Female: %BF = 495 / (1.29579 − 0.35004×log10(waist+hip−neck) + 0.22100×log10(height)) − 450
-    const waist = parseFloat(formData.waist);
-    const neck  = parseFloat(formData.neck);
-    const hip   = parseFloat(formData.hip);
+  const heightCm = getCanonicalValue("height", formData.heightUnit, HEIGHT_TO_CM, "cm");
+  const weightKg = getCanonicalValue("weight", formData.weightUnit, WEIGHT_TO_KG, "kg");
+  const waistCm  = getCanonicalValue("waist",  formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
+  const neckCm   = getCanonicalValue("neck",   formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
+  const hipCm    = getCanonicalValue("hip",    formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
 
-    if (h > 0 && waist > 0 && neck > 0) {
-      let bf = null;
+  const bmiResult = calculateBMIResult(heightCm, weightKg);
+  const bodyFatResult = calculateBodyFatResult({
+    gender: formData.gender,
+    heightCm,
+    waistCm,
+    neckCm,
+    hipCm,
+  });
 
-      if (formData.gender === "Male" && waist > neck) {
-        const val = 495 / (1.0324 - 0.19077 * Math.log10(waist - neck) + 0.15456 * Math.log10(h)) - 450;
-        if (!isNaN(val) && val > 0) bf = val.toFixed(1);
-      } else if (formData.gender === "Female" && hip > 0 && waist > 0) {
-        const val = 495 / (1.29579 - 0.35004 * Math.log10(waist + hip - neck) + 0.22100 * Math.log10(h)) - 450;
-        if (!isNaN(val) && val > 0) bf = val.toFixed(1);
-      }
+  const handleHeightValueChange = (val) => {
+    canonicalRef.current.height = toCanonical(val, formData.heightUnit, HEIGHT_TO_CM, "cm");
+    setFormData((prev) => ({ ...prev, height: val }));
+  };
 
-      if (bf) {
-        // Body fat status by gender
-        let status = "";
-        const bfN = parseFloat(bf);
-        if (formData.gender === "Male") {
-          status = bfN < 6 ? "Essential Fat" : bfN < 14 ? "Athlete" : bfN < 18 ? "Fit" : bfN < 25 ? "Acceptable" : "Obese";
-        } else if (formData.gender === "Female") {
-          status = bfN < 14 ? "Essential Fat" : bfN < 21 ? "Athlete" : bfN < 25 ? "Fit" : bfN < 32 ? "Acceptable" : "Obese";
-        }
-        setBodyFatStatus(status);
-        setFormData(prev => ({ ...prev, bodyFat: bf }));
-      }
+  const handleHeightUnitChange = (nextUnit) => {
+    const { display, canonical } = convertUnitValue(
+      formData.height,
+      formData.heightUnit,
+      nextUnit,
+      HEIGHT_TO_CM,
+      "cm",
+      canonicalRef.current.height,
+      4
+    );
+    canonicalRef.current.height = canonical;
+    setFormData((prev) => ({ ...prev, heightUnit: nextUnit, height: display }));
+  };
+
+  const handleWeightValueChange = (val) => {
+    canonicalRef.current.weight = toCanonical(val, formData.weightUnit, WEIGHT_TO_KG, "kg");
+    setFormData((prev) => ({ ...prev, weight: val }));
+  };
+
+  const handleWeightUnitChange = (nextUnit) => {
+    const { display, canonical } = convertUnitValue(
+      formData.weight,
+      formData.weightUnit,
+      nextUnit,
+      WEIGHT_TO_KG,
+      "kg",
+      canonicalRef.current.weight,
+      4
+    );
+    canonicalRef.current.weight = canonical;
+    setFormData((prev) => ({ ...prev, weightUnit: nextUnit, weight: display }));
+  };
+
+  const handleMeasurementValueChange = (field, val) => {
+    canonicalRef.current[field] = toCanonical(val, formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
+    setFormData((prev) => ({ ...prev, [field]: val }));
+  };
+
+  const handleMeasurementUnitChange = (nextUnit) => {
+    const updatedFields = {};
+    for (const field of MEASUREMENT_FIELDS) {
+      const { display, canonical } = convertUnitValue(
+        formData[field],
+        formData.measurementUnit,
+        nextUnit,
+        MEASUREMENT_TO_CM,
+        "cm",
+        canonicalRef.current[field],
+        4
+      );
+      canonicalRef.current[field] = canonical;
+      updatedFields[field] = display;
     }
-  }, [formData.height, formData.weight, formData.waist, formData.neck, formData.hip, formData.gender]);
+    setFormData((prev) => ({
+      ...prev,
+      ...updatedFields,
+      measurementUnit: nextUnit,
+    }));
+  };
 
   // ── Auto-sync Age from DOB ─────────────────────────────────────────────────
   useEffect(() => {
@@ -335,14 +468,29 @@ export const Register = () => {
         fd.append("address",       [formData.address, formData.city, formData.state].filter(Boolean).join(", "));
         fd.append("pincode",       formData.pincode);
       }
+      const formatCanonicalForSubmit = (field, unit, factorMap, fallbackUnit) => {
+        const val = getCanonicalValue(field, unit, factorMap, fallbackUnit);
+        return val === null || val === undefined ? "" : String(val);
+      };
+
+      const chestCm = getCanonicalValue("chest", formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
+      const armCm   = getCanonicalValue("arm",   formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
+      const thighCm = getCanonicalValue("thigh", formData.measurementUnit, MEASUREMENT_TO_CM, "cm");
+
       fd.append("profession",    formData.profession);
-      fd.append("height",        formData.height);
-      fd.append("weight",        formData.weight);
-      fd.append("bmi",           formData.bmi || "");
-      fd.append("waist",         formData.waist);
-      fd.append("hip",           formData.hip);
-      fd.append("neck",          formData.neck   || "");
-      fd.append("bodyFat",       formData.bodyFat|| "");
+      fd.append("height",        formatCanonicalForSubmit("height", formData.heightUnit, HEIGHT_TO_CM, "cm"));
+      fd.append("heightUnit",    formData.heightUnit || "cm");
+      fd.append("weight",        formatCanonicalForSubmit("weight", formData.weightUnit, WEIGHT_TO_KG, "kg"));
+      fd.append("weightUnit",    formData.weightUnit || "kg");
+      fd.append("measurementUnit", formData.measurementUnit || "cm");
+      fd.append("bmi",           bmiResult?.bmi || "");
+      fd.append("waist",         waistCm !== null && waistCm !== undefined ? String(waistCm) : "");
+      fd.append("hip",           hipCm !== null && hipCm !== undefined ? String(hipCm) : "");
+      fd.append("neck",          neckCm !== null && neckCm !== undefined ? String(neckCm) : "");
+      fd.append("chest",         chestCm !== null && chestCm !== undefined ? String(chestCm) : "");
+      fd.append("arm",           armCm !== null && armCm !== undefined ? String(armCm) : "");
+      fd.append("thigh",         thighCm !== null && thighCm !== undefined ? String(thighCm) : "");
+      fd.append("bodyFat",       bodyFatResult?.bodyFat || "");
       fd.append("bloodPressure", formData.bloodPressure || "");
       fd.append("sugarLevel",    formData.sugarLevel    || "");
       fd.append("bloodGroup",    formData.bloodGroup    || "O+");
@@ -482,96 +630,179 @@ export const Register = () => {
   );
 
   // ── Step 2 ─────────────────────────────────────────────────────────────────
-  const renderStep2 = () => (
-    <>
-      <h3 className="font-bold text-xl text-gray-800 mb-5">Body Measurements</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
-        <Select label="Gender"     name="gender"     value={formData.gender}     onChange={handleChange} options={["Male","Female","Other"]} required />
-        <Select label="Blood Group" name="bloodGroup" value={formData.bloodGroup} onChange={handleChange} options={["A+","A-","B+","B-","AB+","AB-","O+","O-"]} />
-        <Input label="Height (cm)" name="height" value={formData.height} onChange={handleChange} type="number" placeholder="cm" />
-        <Input label="Weight (kg)" name="weight" value={formData.weight} onChange={handleChange} type="number" placeholder="kg" />
-        {/* BMI result card */}
-        {formData.bmi && (
-          <div className={`md:col-span-2 mb-2 flex items-center gap-3 p-3 rounded-xl border ${
-            bmiStatus==='Normal'?'bg-green-50 border-green-200':
-            bmiStatus==='Underweight'?'bg-blue-50 border-blue-200':
-            bmiStatus==='Overweight'?'bg-amber-50 border-amber-200':
-            'bg-red-50 border-red-200'
-          }`}>
-            <div className={`w-14 h-14 rounded-xl flex flex-col items-center justify-center flex-shrink-0 ${
-              bmiStatus==='Normal'?'bg-green-100':
-              bmiStatus==='Underweight'?'bg-blue-100':
-              bmiStatus==='Overweight'?'bg-amber-100':'bg-red-100'
-            }`}>
-              <span className="text-lg font-black leading-none">{formData.bmi}</span>
-              <span className="text-[9px] font-semibold opacity-60">BMI</span>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-gray-700">BMI — Auto Calculated</p>
-              <p className={`text-sm font-black ${
-                bmiStatus==='Normal'?'text-green-600':
-                bmiStatus==='Underweight'?'text-blue-600':
-                bmiStatus==='Overweight'?'text-amber-600':'text-red-600'
-              }`}>{bmiStatus}</p>
-              <p className="text-[10px] text-gray-400 mt-0.5">
-                {bmiStatus==='Normal'?'Healthy weight range':
-                 bmiStatus==='Underweight'?'Below healthy weight':
-                 bmiStatus==='Overweight'?'Above healthy weight':'High health risk'}
-              </p>
-            </div>
+  const renderStep2 = () => {
+    const mUnit = formData.measurementUnit || "cm";
+    return (
+      <>
+        <h3 className="font-bold text-xl text-gray-800 mb-5">Body Measurements</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+          {/* 1. Gender & 2. Blood Group */}
+          <Select label="Gender"      name="gender"     value={formData.gender}     onChange={handleChange} options={["Male","Female","Other"]} required />
+          <Select label="Blood Group" name="bloodGroup" value={formData.bloodGroup} onChange={handleChange} options={["A+","A-","B+","B-","AB+","AB-","O+","O-"]} />
+
+          {/* 3. Height + Unit Dropdown */}
+          <SplitUnitInput
+            label="Height"
+            name="height"
+            value={formData.height}
+            onValueChange={handleHeightValueChange}
+            unit={formData.heightUnit}
+            onUnitChange={handleHeightUnitChange}
+            unitOptions={HEIGHT_UNITS}
+            placeholder={`Enter height (${formData.heightUnit})`}
+            ariaUnitLabel="Height unit"
+          />
+
+          {/* 4. Weight + Unit Dropdown */}
+          <SplitUnitInput
+            label="Weight"
+            name="weight"
+            value={formData.weight}
+            onValueChange={handleWeightValueChange}
+            unit={formData.weightUnit}
+            onUnitChange={handleWeightUnitChange}
+            unitOptions={WEIGHT_UNITS}
+            placeholder={`Enter weight (${formData.weightUnit})`}
+            ariaUnitLabel="Weight unit"
+          />
+
+          {/* 5. Body Measurements Heading + Unit Dropdown */}
+          <div className="md:col-span-2 mt-2 mb-3 pt-3 border-t border-gray-200 flex items-center justify-between gap-3">
+            <h4 className="text-sm font-bold text-gray-900">Measurements</h4>
+            <select
+              aria-label="Measurement unit"
+              value={mUnit}
+              onChange={(e) => handleMeasurementUnitChange(e.target.value)}
+              className="border-2 border-gray-200 bg-white hover:border-gray-300 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-400 cursor-pointer transition"
+            >
+              {MEASUREMENT_UNITS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
 
-        <Input label="Waist (cm)"  name="waist" value={formData.waist} onChange={handleChange} type="number" placeholder="cm" />
-        <Input label="Neck (cm)"   name="neck"  value={formData.neck}  onChange={handleChange} type="number" placeholder="cm" />
-        <Input label="Hip (cm)"    name="hip"   value={formData.hip}   onChange={handleChange} type="number" placeholder={formData.gender==='Male'?'Not required for Male':'cm'} />
-        <Input label="Chest (cm)"  name="chest" value={formData.chest} onChange={handleChange} type="number" placeholder="cm" />
-        <Input label="Arm (cm)"    name="arm"   value={formData.arm}   onChange={handleChange} type="number" placeholder="cm" />
+          {/* 6–11. Body Measurement Fields */}
+          <Input
+            label={`Waist (${mUnit})`}
+            name="waist"
+            type="number"
+            step="any"
+            min="0"
+            value={formData.waist}
+            onChange={(e) => handleMeasurementValueChange("waist", e.target.value)}
+            placeholder={mUnit}
+          />
+          <Input
+            label={`Neck (${mUnit})`}
+            name="neck"
+            type="number"
+            step="any"
+            min="0"
+            value={formData.neck}
+            onChange={(e) => handleMeasurementValueChange("neck", e.target.value)}
+            placeholder={mUnit}
+          />
+          <Input
+            label={`Hip (${mUnit})`}
+            name="hip"
+            type="number"
+            step="any"
+            min="0"
+            value={formData.hip}
+            onChange={(e) => handleMeasurementValueChange("hip", e.target.value)}
+            placeholder={formData.gender === "Male" ? `Optional for Male (${mUnit})` : mUnit}
+          />
+          <Input
+            label={`Chest (${mUnit})`}
+            name="chest"
+            type="number"
+            step="any"
+            min="0"
+            value={formData.chest}
+            onChange={(e) => handleMeasurementValueChange("chest", e.target.value)}
+            placeholder={mUnit}
+          />
+          <Input
+            label={`Arm (${mUnit})`}
+            name="arm"
+            type="number"
+            step="any"
+            min="0"
+            value={formData.arm}
+            onChange={(e) => handleMeasurementValueChange("arm", e.target.value)}
+            placeholder={mUnit}
+          />
+          <Input
+            label={`Thigh (${mUnit})`}
+            name="thigh"
+            type="number"
+            step="any"
+            min="0"
+            value={formData.thigh}
+            onChange={(e) => handleMeasurementValueChange("thigh", e.target.value)}
+            placeholder={mUnit}
+          />
 
-        {/* Body Fat % — auto from Navy formula, but editable */}
-        <div className="mb-3">
-          <label className="block mb-1.5 text-sm font-semibold text-gray-700">
-            Body Fat %
-            {formData.bodyFat && bodyFatStatus && (
-              <span className="ml-2 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">
-                Auto-calculated
-              </span>
-            )}
-          </label>
-          <div className="flex gap-2 items-start">
-            <div className="flex-1">
-              <input name="bodyFat" type="number" value={formData.bodyFat} onChange={handleChange}
-                placeholder={
-                  formData.gender==='Male' ? 'Enter waist + neck to auto-calc' :
-                  formData.gender==='Female' ? 'Enter waist + hip + neck to auto-calc' :
-                  'Select gender first'
-                }
-                className="w-full border-2 border-gray-200 p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400 text-sm transition"/>
-            </div>
-            {formData.bodyFat && bodyFatStatus && (
-              <div className={`flex-shrink-0 text-center px-3 py-2 rounded-xl text-xs font-bold ${
-                bodyFatStatus==='Athlete'||bodyFatStatus==='Fit'?'bg-emerald-100 text-emerald-700':
-                bodyFatStatus==='Acceptable'?'bg-amber-100 text-amber-700':
-                bodyFatStatus==='Obese'?'bg-red-100 text-red-700':
-                'bg-blue-100 text-blue-700'
-              }`}>
-                <p className="text-lg font-black leading-none">{formData.bodyFat}%</p>
-                <p>{bodyFatStatus}</p>
+          {/* 12. BMI Card | Body Fat Card */}
+          <div className="md:col-span-2 mt-1 mb-4 bg-white rounded-xl border-2 border-gray-200 overflow-hidden grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-200">
+            {/* Left Card – BMI */}
+            <div className={`p-4 flex flex-col justify-between ${bmiResult ? bmiResult.cardBg : "bg-white"}`}>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">BMI</p>
+                {bmiResult && (
+                  <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${bmiResult.badgeBg}`}>
+                    {bmiResult.category}
+                  </span>
+                )}
               </div>
-            )}
+              {bmiResult ? (
+                <div className="flex items-baseline gap-2.5">
+                  <span className={`text-2xl font-black leading-none ${bmiResult.textColor}`}>
+                    {bmiResult.bmi}
+                  </span>
+                  <span className="text-xs text-gray-500 font-medium">{bmiResult.hint}</span>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400 font-medium">
+                  Enter valid height and weight to calculate BMI.
+                </p>
+              )}
+            </div>
+
+            {/* Right Card – Body Fat */}
+            <div className="p-4 flex flex-col justify-between bg-white">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Body Fat</p>
+                {!bodyFatResult.insufficient && bodyFatResult.status && (
+                  <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${bodyFatResult.badgeBg}`}>
+                    {bodyFatResult.status}
+                  </span>
+                )}
+              </div>
+              {!bodyFatResult.insufficient && bodyFatResult.bodyFat ? (
+                <div className="flex items-baseline gap-2.5">
+                  <span className="text-2xl font-black leading-none text-gray-900">
+                    {bodyFatResult.bodyFat}%
+                  </span>
+                  <span className="text-xs text-gray-500 font-medium">U.S. Navy method</span>
+                </div>
+              ) : (
+                <p className="text-xs text-amber-600 font-medium">
+                  {bodyFatResult.message || "Insufficient measurements"}
+                </p>
+              )}
+            </div>
           </div>
-          {formData.gender === 'Male' && (
-            <p className="text-[10px] text-gray-400 mt-1">U.S. Navy formula · Requires: Height + Waist + Neck</p>
-          )}
-          {formData.gender === 'Female' && (
-            <p className="text-[10px] text-gray-400 mt-1">U.S. Navy formula · Requires: Height + Waist + Hip + Neck</p>
-          )}
+
+          {/* 13. Blood Pressure & 14. Sugar Level */}
+          <Input label="Blood Pressure"      name="bloodPressure" value={formData.bloodPressure} onChange={handleChange} placeholder="e.g. 120/80" />
+          <Input label="Sugar Level (mg/dL)" name="sugarLevel"    value={formData.sugarLevel}    onChange={handleChange} type="number" placeholder="mg/dL" />
         </div>
-        <Input label="Blood Pressure"   name="bloodPressure" value={formData.bloodPressure} onChange={handleChange} placeholder="e.g. 120/80" />
-        <Input label="Sugar Level (mg/dL)" name="sugarLevel"  value={formData.sugarLevel}    onChange={handleChange} type="number" placeholder="mg/dL" />
-      </div>
-    </>
-  );
+      </>
+    );
+  };
 
   // ── Step 3 ─────────────────────────────────────────────────────────────────
   const renderStep3 = () => (

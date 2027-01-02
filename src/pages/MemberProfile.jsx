@@ -7,6 +7,12 @@ import { useImagePreview } from '../context/ImagePreviewContext';
 import { WfcSectionLoader } from '../components/WfcLoader';
 import { getDisplayAge } from '../utils/dateUtils';
 import {
+  HEIGHT_TO_CM,
+  WEIGHT_TO_KG,
+  MEASUREMENT_TO_CM,
+  fromCanonical,
+} from '../utils/measurementUtils';
+import {
   ArrowLeft, Edit3, Heart, Activity, Calendar, CreditCard,
   Apple, Upload, X, Check, Scale, Plus,
   Phone, Mail, MapPin, User, RefreshCw, Download,
@@ -1954,9 +1960,13 @@ const MemberProfile = () => {
                 <div className="grid grid-cols-4 gap-2 flex-1">
                   {(() => {
                     const latest = healthRecords && healthRecords.length ? healthRecords[healthRecords.length - 1] : null;
+                    const hUnit = member.heightUnit || 'cm';
+                    const wUnit = member.weightUnit || 'kg';
+                    const wDisplay = member.weight ? fromCanonical(member.weight, wUnit, WEIGHT_TO_KG, 'kg', 2) : '';
+                    const hDisplay = member.height ? fromCanonical(member.height, hUnit, HEIGHT_TO_CM, 'cm', 2) : '';
                     return [
-                      { label: 'Weight', value: member.weight ? `${member.weight}kg` : '—', color: 'bg-slate-50 text-slate-800' },
-                      { label: 'Height', value: member.height ? `${member.height}cm` : '—', color: 'bg-slate-50 text-slate-800' },
+                      { label: 'Weight', value: wDisplay ? `${wDisplay}${wUnit}` : '—', color: 'bg-slate-50 text-slate-800' },
+                      { label: 'Height', value: hDisplay ? `${hDisplay}${hUnit}` : '—', color: 'bg-slate-50 text-slate-800' },
                       { label: 'BP', value: latest?.bloodPressure || member.bloodPressure || '—', color: 'bg-amber-50 text-amber-700' },
                       { label: 'Sugar', value: latest?.sugarLevel ? `${latest.sugarLevel}` : (member.sugarLevel ? `${member.sugarLevel}` : '—'), color: 'bg-violet-50 text-violet-700' },
                     ].map((stat, i) => (
@@ -2086,16 +2096,26 @@ const MemberProfile = () => {
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {[['Height',member.height,'cm'],['Weight',member.weight,'kg'],
-                      ['Waist',member.waist,'cm'],['Hip',member.hip,'cm'],
-                      ['Neck',member.neck,'cm'],['Chest',member.chest,'cm'],
-                      ['Arm',member.arm,'cm'],['Thigh',member.thigh,'cm']
-                    ].filter(([,v])=>v).map(([l,v,u])=>(
-                      <div key={l} className="bg-white border border-slate-100 shadow-sm rounded-xl px-4 py-3 text-center">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{l}</p>
-                        <p className="text-lg font-black text-slate-800 mt-1">{v} <span className="text-xs font-semibold text-slate-400">{u}</span></p>
-                      </div>
-                    ))}
+                    {(() => {
+                      const hUnit = member.heightUnit || 'cm';
+                      const wUnit = member.weightUnit || 'kg';
+                      const mUnit = member.measurementUnit || 'cm';
+                      return [
+                        ['Height', member.height ? fromCanonical(member.height, hUnit, HEIGHT_TO_CM, 'cm', 2) : '', hUnit],
+                        ['Weight', member.weight ? fromCanonical(member.weight, wUnit, WEIGHT_TO_KG, 'kg', 2) : '', wUnit],
+                        ['Waist',  member.waist  ? fromCanonical(member.waist,  mUnit, MEASUREMENT_TO_CM, 'cm', 2) : '', mUnit],
+                        ['Hip',    member.hip    ? fromCanonical(member.hip,    mUnit, MEASUREMENT_TO_CM, 'cm', 2) : '', mUnit],
+                        ['Neck',   member.neck   ? fromCanonical(member.neck,   mUnit, MEASUREMENT_TO_CM, 'cm', 2) : '', mUnit],
+                        ['Chest',  member.chest  ? fromCanonical(member.chest,  mUnit, MEASUREMENT_TO_CM, 'cm', 2) : '', mUnit],
+                        ['Arm',    member.arm    ? fromCanonical(member.arm,    mUnit, MEASUREMENT_TO_CM, 'cm', 2) : '', mUnit],
+                        ['Thigh',  member.thigh  ? fromCanonical(member.thigh,  mUnit, MEASUREMENT_TO_CM, 'cm', 2) : '', mUnit],
+                      ].filter(([,v])=>v).map(([l,v,u])=>(
+                        <div key={l} className="bg-white border border-slate-100 shadow-sm rounded-xl px-4 py-3 text-center">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{l}</p>
+                          <p className="text-lg font-black text-slate-800 mt-1">{v} <span className="text-xs font-semibold text-slate-400">{u}</span></p>
+                        </div>
+                      ));
+                    })()}
                   </div>
                 </div>
               </div>
